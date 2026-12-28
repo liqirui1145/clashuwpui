@@ -1,0 +1,28 @@
+# Build outputs
+**/bin/
+**/obj/
+src/ClashUwpUI/AppPackages/
+backend/publish/
+backend/downloads/
+
+# Local toolchain (large, machine-specific; see README for toolchain layout)
+tools/*
+!tools/build.ps1
+
+# Third-party binaries / geo data (shipped via releases or downloaded per README)
+dist/*.appxbundle
+dist/ClashUwpUI.exe
+dist/Dependencies/
+dist/*.cer
+src/ClashUwpUI/Backend/*.exe
+src/ClashUwpUI/Backend/*.dll
+src/ClashUwpUI/Backend/geodata/
+backend/payload/*.exe
+backend/payload/*.dll
+backend/payload/geodata/
+
+# Signing key & IDE state
+*.pfx
+.vs/
+*.user
+*.log

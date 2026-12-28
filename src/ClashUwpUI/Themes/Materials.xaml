@@ -1,0 +1,147 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        材质与颜色隔离字典。
+        规范来源：
+        - Early Fluent Design 五大支柱：https://learn.microsoft.com/en-us/windows/uwp/design/fluent-design-system/
+        - UWP AcrylicBrush（HostBackdrop / InApp）：https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic
+        - Reveal：https://learn.microsoft.com/en-us/windows/uwp/design/style/reveal
+        - UWP 色彩系统：https://learn.microsoft.com/en-us/windows/apps/design/color/
+
+        这里只使用 Windows 10 1709 (16299) 已有的原生类型：
+        AcrylicBrush、RevealBackgroundBrush、RevealBorderBrush。
+        不引用 Mica / MicaBackdrop / DesktopAcrylicBackdrop / WinUI 资源。
+    -->
+    <ResourceDictionary.ThemeDictionaries>
+
+        <!-- "Default" 是 UWP 的深色主题键；"Light" 与 "HighContrast" 各自覆盖同名资源。 -->
+        <ResourceDictionary x:Key="Default">
+            <!-- 实色分层：锐利、低饱和中性色，强调色只来自系统 AccentColor。 -->
+            <SolidColorBrush x:Key="ClashWindowBackgroundBrush" Color="#FF1C1C1C"/>
+            <SolidColorBrush x:Key="ClashLayerBackgroundBrush" Color="#FF262626"/>
+            <SolidColorBrush x:Key="ClashCardBackgroundBrush" Color="#FF2B2B2B"/>
+            <SolidColorBrush x:Key="ClashCardBackgroundSecondaryBrush" Color="#FF343434"/>
+            <SolidColorBrush x:Key="ClashInputBackgroundBrush" Color="#FF2D2D2D"/>
+            <SolidColorBrush x:Key="ClashCommandBarBackgroundBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashTextPrimaryBrush" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ClashTextSecondaryBrush" Color="#B3FFFFFF"/>
+            <SolidColorBrush x:Key="ClashDividerBrush" Color="#1FFFFFFF"/>
+            <SolidColorBrush x:Key="ClashListItemHoverBrush" Color="#0DFFFFFF"/>
+            <SolidColorBrush x:Key="ClashListItemPressedBrush" Color="#1AFFFFFF"/>
+            <SolidColorBrush x:Key="ClashListItemSelectedBrush" Color="#20FFFFFF"/>
+            <SolidColorBrush x:Key="ClashPillBackgroundBrush" Color="#14FFFFFF"/>
+            <SolidColorBrush x:Key="ClashOverlayScrimBrush" Color="#66000000"/>
+            <SolidColorBrush x:Key="ClashFocusFallbackBrush" Color="#FFFFFFFF"/>
+
+            <!--
+                原版 HostBackdrop Acrylic：采样窗口后方桌面 + 高斯模糊 + Exclusion 混合 +
+                TintColor/TintOpacity 着色 + API 内置 fine-grain noise。
+                FallbackColor 必须是不透明实色：系统关闭透明效果、节电模式或高对比度时
+                原生 AcrylicBrush 会自动回退到该颜色。
+
+                只使用 1709 可用的属性，不设置 TintLuminosityOpacity（1803 才加入）。
+                FallbackColor 同时被 AcrylicMaterialService 用作显式回退颜色。
+            -->
+            <AcrylicBrush x:Key="NavigationViewExpandedPaneBackground"
+                          BackgroundSource="HostBackdrop"
+                          TintColor="#FF202020"
+                          TintOpacity="0.70"
+                          FallbackColor="#FF202020"/>
+            <AcrylicBrush x:Key="NavigationViewDefaultPaneBackground"
+                          BackgroundSource="HostBackdrop"
+                          TintColor="#FF202020"
+                          TintOpacity="0.70"
+                          FallbackColor="#FF202020"/>
+            <AcrylicBrush x:Key="NavigationViewCompactPaneBackground"
+                          BackgroundSource="HostBackdrop"
+                          TintColor="#FF202020"
+                          TintOpacity="0.70"
+                          FallbackColor="#FF202020"/>
+
+            <!--
+                Reveal 高亮画笔。Reveal 只在 Windows 10 上启用；
+                RevealBehavior 在 Windows 11 / 高对比度 / API 缺失时折叠 RevealLayer，
+                ListViewItem 的 HoverFill 仍提供实色悬停反馈。
+            -->
+            <RevealBackgroundBrush x:Key="ClashRevealListBackgroundBrush"
+                                   Color="#17FFFFFF"
+                                   FallbackColor="Transparent"/>
+            <RevealBorderBrush x:Key="ClashRevealListBorderBrush"
+                               Color="#5CFFFFFF"
+                               FallbackColor="Transparent"/>
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="ClashWindowBackgroundBrush" Color="#FFF3F3F3"/>
+            <SolidColorBrush x:Key="ClashLayerBackgroundBrush" Color="#FFF9F9F9"/>
+            <SolidColorBrush x:Key="ClashCardBackgroundBrush" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ClashCardBackgroundSecondaryBrush" Color="#FFF7F7F7"/>
+            <SolidColorBrush x:Key="ClashInputBackgroundBrush" Color="#FFFFFFFF"/>
+            <SolidColorBrush x:Key="ClashCommandBarBackgroundBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashTextPrimaryBrush" Color="#FF000000"/>
+            <SolidColorBrush x:Key="ClashTextSecondaryBrush" Color="#99000000"/>
+            <SolidColorBrush x:Key="ClashDividerBrush" Color="#17000000"/>
+            <SolidColorBrush x:Key="ClashListItemHoverBrush" Color="#0A000000"/>
+            <SolidColorBrush x:Key="ClashListItemPressedBrush" Color="#14000000"/>
+            <SolidColorBrush x:Key="ClashListItemSelectedBrush" Color="#17000000"/>
+            <SolidColorBrush x:Key="ClashPillBackgroundBrush" Color="#0F000000"/>
+            <SolidColorBrush x:Key="ClashOverlayScrimBrush" Color="#33000000"/>
+            <SolidColorBrush x:Key="ClashFocusFallbackBrush" Color="#FF000000"/>
+
+            <!-- Light 主题的字色更浅；TintColor/TintOpacity/FallbackColor 同步切换。 -->
+            <AcrylicBrush x:Key="NavigationViewExpandedPaneBackground"
+                          BackgroundSource="HostBackdrop"
+                          TintColor="#FFF3F3F3"
+                          TintOpacity="0.70"
+                          FallbackColor="#FFF3F3F3"/>
+            <AcrylicBrush x:Key="NavigationViewDefaultPaneBackground"
+                          BackgroundSource="HostBackdrop"
+                          TintColor="#FFF3F3F3"
+                          TintOpacity="0.70"
+                          FallbackColor="#FFF3F3F3"/>
+            <AcrylicBrush x:Key="NavigationViewCompactPaneBackground"
+                          BackgroundSource="HostBackdrop"
+                          TintColor="#FFF3F3F3"
+                          TintOpacity="0.70"
+                          FallbackColor="#FFF3F3F3"/>
+
+            <RevealBackgroundBrush x:Key="ClashRevealListBackgroundBrush"
+                                   Color="#12000000"
+                                   FallbackColor="Transparent"/>
+            <RevealBorderBrush x:Key="ClashRevealListBorderBrush"
+                               Color="#52000000"
+                               FallbackColor="Transparent"/>
+        </ResourceDictionary>
+
+        <!--
+            高对比度：全部切换到系统高对比色，导航面板绝不使用亚克力；
+            不依赖 AcrylicBrush 的自动回退，便于辅助技术保持对比度。
+        -->
+        <ResourceDictionary x:Key="HighContrast">
+            <SolidColorBrush x:Key="ClashWindowBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashLayerBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashCardBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashCardBackgroundSecondaryBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashInputBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashCommandBarBackgroundBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="ClashTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+            <SolidColorBrush x:Key="ClashDividerBrush" Color="{ThemeResource SystemColorGrayTextColor}"/>
+            <SolidColorBrush x:Key="ClashListItemHoverBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashListItemPressedBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashListItemSelectedBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashPillBackgroundBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashOverlayScrimBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashFocusFallbackBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
+
+            <SolidColorBrush x:Key="NavigationViewExpandedPaneBackground" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="NavigationViewDefaultPaneBackground" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="NavigationViewCompactPaneBackground" Color="{ThemeResource SystemColorWindowColor}"/>
+
+            <SolidColorBrush x:Key="ClashRevealListBackgroundBrush" Color="Transparent"/>
+            <SolidColorBrush x:Key="ClashRevealListBorderBrush" Color="Transparent"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

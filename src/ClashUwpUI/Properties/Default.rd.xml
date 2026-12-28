@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  .NET Native 运行时指令：保留应用程序集的全部成员，供 XAML 绑定、数据模板与本地化资源正常解析。
+-->
+<Directives xmlns="http://schemas.microsoft.com/netfx/2013/01/metadata">
+  <Application>
+    <Assembly Name="ClashUwpUI" Dynamic="Required All" />
+  </Application>
+</Directives>

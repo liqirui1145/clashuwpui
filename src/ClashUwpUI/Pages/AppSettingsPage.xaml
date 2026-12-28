@@ -1,0 +1,297 @@
+<Page
+    x:Class="ClashUwpUI.Pages.AppSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ClashUwpUI.Controls"
+    NavigationCacheMode="Required"
+    Background="{ThemeResource ClashWindowBackgroundBrush}">
+
+    <!--
+        “应用设置”页：真实 Mihomo 与后台宿主设置，MDL2 标准设置页排版。
+        混合端口、日志级别、延迟测试地址、局域网、IPv6、统一延迟、系统代理绕过列表。
+        规范：UWP 控件模式 — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/
+              Typography — https://learn.microsoft.com/en-us/windows/apps/design/typography/
+              Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
+    -->
+    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="PageWidthStates">
+                <VisualState x:Name="NarrowPage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageHost.Padding" Value="16,16,16,16"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="MediumPage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageHost.Padding" Value="24,24,24,24"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WidePage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1024"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageHost.Padding" Value="32,24,32,24"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Grid x:Name="PageHost" Padding="16,16,16,16">
+            <ScrollViewer
+                HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto"
+                HorizontalContentAlignment="Stretch"
+                VerticalContentAlignment="Top"
+                ZoomMode="Disabled">
+                <StackPanel x:Name="SettingsPanel" MaxWidth="800" HorizontalAlignment="Stretch" Spacing="0">
+
+                    <StackPanel Spacing="4" Margin="0,0,0,12">
+                        <TextBlock Text="应用设置" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
+                        <TextBlock
+                            Text="这些设置会真实下发到 Win32 后台宿主与 Mihomo 内核；修改后点击“应用并重启内核”生效。"
+                            Style="{StaticResource ClashCaptionTextStyle}"/>
+                    </StackPanel>
+
+                    <!-- 分区 1：内核与端口 -->
+                    <TextBlock
+                        Text="内核与端口"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,8,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
+                        Title="混合代理端口"
+                        Description="Mihomo 混合 HTTP / SOCKS 入站端口（1024–65535）；若端口被占用，后台会自动改用空闲端口并在概览中显示。"
+                        Glyph="&#xE713;">
+                        <controls:SettingRow.SettingContent>
+                            <TextBox
+                                Width="240"
+                                Style="{StaticResource ClashTextBoxStyle}"
+                                Text="{x:Bind ViewModel.MixedPortText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                InputScope="Number"
+                                AutomationProperties.Name="混合代理端口"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
+                        Title="日志级别"
+                        Description="Mihomo 输出到后台日志面板的详细程度。"
+                        Glyph="&#xE8FD;">
+                        <controls:SettingRow.SettingContent>
+                            <ComboBox
+                                x:Name="LogLevelCombo"
+                                Width="240"
+                                Style="{StaticResource ClashComboBoxStyle}"
+                                SelectedIndex="{x:Bind ViewModel.LogLevelIndex, Mode=OneWay}"
+                                SelectionChanged="LogLevelCombo_SelectionChanged"
+                                AutomationProperties.Name="日志级别">
+                                <ComboBoxItem Content="Debug"/>
+                                <ComboBoxItem Content="Info"/>
+                                <ComboBoxItem Content="Warning"/>
+                                <ComboBoxItem Content="Error"/>
+                                <ComboBoxItem Content="Silent"/>
+                            </ComboBox>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
+                        Title="延迟测试地址"
+                        Description="延迟测试请求的 URL，通常是返回 204 的测速端点。必须是 http 或 https 绝对地址。"
+                        Glyph="&#xE916;">
+                        <controls:SettingRow.SettingContent>
+                            <TextBox
+                                Width="240"
+                                Style="{StaticResource ClashTextBoxStyle}"
+                                Text="{x:Bind ViewModel.TestUrl, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="http://www.gstatic.com/generate_204"
+                                AutomationProperties.Name="延迟测试地址"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <!-- 分区 2：网络行为 -->
+                    <TextBlock
+                        Text="网络行为"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
+                        Title="允许局域网连接"
+                        Description="允许同一局域网设备通过本机混合端口访问 Mihomo；默认仅监听回环地址。"
+                        Glyph="&#xE701;">
+                        <controls:SettingRow.SettingContent>
+                            <ToggleSwitch
+                                Style="{StaticResource ClashToggleSwitchStyle}"
+                                Tag="allowlan"
+                                IsOn="{x:Bind ViewModel.AllowLan, Mode=OneWay}"
+                                OnContent="开启"
+                                OffContent="关闭"
+                                Toggled="SettingToggle_Toggled"
+                                AutomationProperties.Name="允许局域网连接"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
+                        Title="启用 IPv6"
+                        Description="向 Mihomo 配置下发 ipv6 开关；是否可用取决于当前网络与所选节点。"
+                        Glyph="&#xE774;">
+                        <controls:SettingRow.SettingContent>
+                            <ToggleSwitch
+                                Style="{StaticResource ClashToggleSwitchStyle}"
+                                Tag="ipv6"
+                                IsOn="{x:Bind ViewModel.Ipv6, Mode=OneWay}"
+                                OnContent="开启"
+                                OffContent="关闭"
+                                Toggled="SettingToggle_Toggled"
+                                AutomationProperties.Name="启用 IPv6"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
+                        Title="统一延迟"
+                        Description="启用 Mihomo unified-delay，按完整握手时间计算延迟，便于不同协议节点之间比较。"
+                        Glyph="&#xE916;">
+                        <controls:SettingRow.SettingContent>
+                            <ToggleSwitch
+                                Style="{StaticResource ClashToggleSwitchStyle}"
+                                Tag="unifieddelay"
+                                IsOn="{x:Bind ViewModel.UnifiedDelay, Mode=OneWay}"
+                                OnContent="开启"
+                                OffContent="关闭"
+                                Toggled="SettingToggle_Toggled"
+                                AutomationProperties.Name="统一延迟"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <!-- 分区 2.1：TUN 模式 -->
+                    <TextBlock
+                        Text="TUN 模式"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
+                        Title="启用 TUN"
+                        Description="由 Mihomo 创建虚拟网卡（随包 wintun.dll）接管整机 TCP / UDP 流量，不依赖系统代理设置。启用时需要管理员权限，系统会弹出 UAC 确认；后台会切换为管理员实例并重启内核。"
+                        Glyph="&#xE774;">
+                        <controls:SettingRow.SettingContent>
+                            <ToggleSwitch
+                                Style="{StaticResource ClashToggleSwitchStyle}"
+                                Tag="tun"
+                                IsOn="{x:Bind ViewModel.TunEnabled, Mode=OneWay}"
+                                OnContent="开启"
+                                OffContent="关闭"
+                                Toggled="SettingToggle_Toggled"
+                                AutomationProperties.Name="TUN 模式"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
+                        Title="TUN 协议栈"
+                        Description="gVisor（默认，用户态协议栈）、system（系统协议栈）或 mixed（混合）。修改后点击“应用并重启内核”生效。"
+                        Glyph="&#xE8FD;">
+                        <controls:SettingRow.SettingContent>
+                            <ComboBox
+                                x:Name="TunStackCombo"
+                                Width="240"
+                                Style="{StaticResource ClashComboBoxStyle}"
+                                SelectedIndex="{x:Bind ViewModel.TunStackIndex, Mode=OneWay}"
+                                SelectionChanged="TunStackCombo_SelectionChanged"
+                                AutomationProperties.Name="TUN 协议栈">
+                                <ComboBoxItem Content="gVisor"/>
+                                <ComboBoxItem Content="system"/>
+                                <ComboBoxItem Content="mixed"/>
+                            </ComboBox>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <!-- 分区 3：系统代理 -->
+                    <TextBlock
+                        Text="系统代理"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
+                        Title="系统代理绕过列表"
+                        Description="分号分隔的主机或网段，写入当前用户 WinINET 的 ProxyOverride；留空则保留现有绕过列表。"
+                        Glyph="&#xE71B;">
+                        <controls:SettingRow.SettingContent>
+                            <TextBox
+                                Width="240"
+                                Style="{StaticResource ClashTextBoxStyle}"
+                                Text="{x:Bind ViewModel.SystemProxyBypass, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                PlaceholderText="&lt;local&gt;;localhost;127.*;192.168.*"
+                                AutomationProperties.Name="系统代理绕过列表"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <!-- 分区 4：内核控制与只读信息 -->
+                    <TextBlock
+                        Text="内核控制"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,12"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <Border
+                        Padding="16"
+                        CornerRadius="2"
+                        Background="{ThemeResource ClashCardBackgroundBrush}"
+                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderThickness="1">
+                        <StackPanel Spacing="12">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="内核状态" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                <TextBlock Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                <TextBlock Text="{x:Bind ViewModel.BackendStatusDetailText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="内核版本" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                <TextBlock Text="{x:Bind ViewModel.CoreVersionText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                            </StackPanel>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="外部控制器（仅本机回环）" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                <TextBlock Text="{x:Bind ViewModel.ControllerAddress, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+                                <Button
+                                    x:Name="ApplySettingsButton"
+                                    Style="{StaticResource ClashButtonStyle}"
+                                    Click="ApplySettings_Click"
+                                    AutomationProperties.Name="应用并重启内核"
+                                    AutomationProperties.HelpText="保存以上设置并重启 Mihomo 内核">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="&#xE73E;" Style="{StaticResource ClashIconGlyphStyle}" AutomationProperties.AccessibilityView="Raw"/>
+                                        <TextBlock Text="应用并重启内核" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    x:Name="RestartCoreButton"
+                                    Style="{StaticResource ClashButtonStyle}"
+                                    Click="RestartCore_Click"
+                                    AutomationProperties.Name="重启内核">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="&#xE72C;" Style="{StaticResource ClashIconGlyphStyle}" AutomationProperties.AccessibilityView="Raw"/>
+                                        <TextBlock Text="重启内核" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock
+                        Text="修改端口或网络行为会重启 Mihomo；系统代理开启时，后台会自动把系统代理刷新到新的混合端口。TUN 开启后由虚拟网卡接管整机流量，可与系统代理同时开启；关闭 TUN 后恢复为系统代理（如已开启）或直连由各应用自行设置代理。"
+                        Style="{StaticResource ClashCaptionTextStyle}"
+                        Margin="0,16,0,16"/>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>

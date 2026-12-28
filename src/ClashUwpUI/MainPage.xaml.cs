@@ -1,0 +1,125 @@
+using System;
+using ClashUwpUI.Pages;
+using ClashUwpUI.ViewModels;
+using Windows.Foundation;
+using Windows.UI.Core;
+using Windows.UI.ViewManagement;
+using Windows.UI.Xaml;
+using Windows.UI.Xaml.Controls;
+
+namespace ClashUwpUI
+{
+    /// <summary>
+    /// 主窗口壳。处理导航、主题服务装配和页面切换；页面共享同一个真实内核 ViewModel。
+    /// </summary>
+    public sealed partial class MainPage : Page
+    {
+        private bool _shellInitialized;
+        private bool _initialSizeRequested;
+
+        public MainPage()
+        {
+            InitializeComponent();
+            Loaded += OnLoaded;
+        }
+
+        public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
+
+        private async void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            var app = (App)Application.Current;
+
+            // 启动 AccentColor 监听与 Acrylic/Reveal 的平台回退监听（只启动一次）。
+            app.AttachThemeServices(RootLayout);
+
+            // 规范：Layout / effective pixels — https://learn.microsoft.com/en-us/windows/apps/design/layout/
+            // 窗口启动时请求 1024 x 720，直接展示 NavigationView Expanded（Docked 左栏）形态；
+            // 仍未达到 1024 时由 NavigationView 自适应到 Compact / Minimal。用户随后可自由缩放。
+            if (!_initialSizeRequested)
+            {
+                _initialSizeRequested = true;
+                var appView = ApplicationView.GetForCurrentView();
+                if (!appView.IsFullScreenMode)
+                {
+                    appView.TryResizeView(new Size(1024, 720));
+                }
+            }
+
+            // 启动 Win32 后台宿主（FullTrustProcessLauncher）并开始轮询内核状态。
+            await ViewModel.StartAsync();
+
+            if (_shellInitialized)
+            {
+                return;
+            }
+
+            _shellInitialized = true;
+
+            // NavigationView 在父页面 Loaded 时可能尚未完成菜单项加载；
+            // 延后到 Low 优先级再选中首项，确保左侧“代理节点”高亮与内容同步。
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
+            {
+                RootNav.SelectedItem = NodesNavItem;
+                NavigateToTag("nodes");
+            });
+        }
+
+        private void RootNav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+        {
+            if (args.SelectedItem is NavigationViewItem item && item.Tag is string tag)
+            {
+                NavigateToTag(tag);
+
+                // Minimal / Compact 模式下选择后收起面板，避免遮挡内容区。
+                if (sender.DisplayMode != NavigationViewDisplayMode.Expanded)
+                {
+                    sender.IsPaneOpen = false;
+                }
+            }
+        }
+
+        private void NavigateToTag(string tag)
+        {
+            Type pageType;
+            switch (tag)
+            {
+                case "mode":
+                    pageType = typeof(ModeSettingsPage);
+                    break;
+                case "logs":
+                    pageType = typeof(LogsPage);
+                    break;
+                case "profiles":
+                    pageType = typeof(ProfilesPage);
+                    break;
+                case "connections":
+                    pageType = typeof(ConnectionsPage);
+                    break;
+                case "rules":
+                    pageType = typeof(RulesPage);
+                    break;
+                case "settings":
+                    pageType = typeof(AppSettingsPage);
+                    break;
+                default:
+                    pageType = typeof(ProxyNodesPage);
+                    break;
+            }
+
+            if (ContentFrame.CurrentSourcePageType == pageType)
+            {
+                return;
+            }
+
+            ContentFrame.Navigate(pageType);
+
+            // 顶部导航不保留返回栈；避免键盘/鼠标后退回到旧一级页面。
+            ContentFrame.BackStack.Clear();
+        }
+
+        private void Refresh_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.RequestRefresh();
+        }
+    }
+}

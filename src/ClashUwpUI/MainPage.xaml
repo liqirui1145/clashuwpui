@@ -1,0 +1,138 @@
+<Page
+    x:Class="ClashUwpUI.MainPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="{ThemeResource ClashWindowBackgroundBrush}">
+
+    <!--
+        主壳：左侧 NavigationView（Expanded 时左栏 Docked / Pinned），
+        顶部 CommandBar，右侧/下方内容宿主 Frame。
+        规范：NavigationView — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/navigationview
+              CommandBar — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/command-bar
+              Layout — https://learn.microsoft.com/en-us/windows/apps/design/layout/
+
+        Windows 10 1709 的 NavigationView 还没有 PaneDisplayMode 属性（1809/17763 才加入）
+        以及 IsBackButtonVisible（1803 才加入）。因此这里使用 16299 起就存在的自适应属性：
+        CompactModeThresholdWidth=720、ExpandedModeThresholdWidth=1024，以及默认的
+        Auto 模式行为：
+          < 720  : Minimal（汉堡菜单 + 覆盖式导航面板）
+          720~1023: Compact（左侧 48px 图标栏）
+          >= 1024 : Expanded（左侧 248px Docked 导航面板，使用 HostBackdrop 亚克力）
+        这样不会在 1709 上因为访问不存在的属性而 XAML 解析失败。
+    -->
+    <Grid x:Name="RootLayout" Background="{ThemeResource ClashWindowBackgroundBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <!--
+                规范：响应式布局与 AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
+                Minimal 模式下 NavigationView 的汉堡按钮覆盖在内容区左上角（48px），
+                因此顶部 CommandBar 让出 48px；720 起切到 Compact / Expanded，不再需要让位。
+            -->
+            <VisualStateGroup x:Name="MinimalPaneGutterStates">
+                <VisualState x:Name="MinimalPaneGutter">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageCommandBar.Margin" Value="48,0,0,0"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="NoPaneGutter">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageCommandBar.Margin" Value="0"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <NavigationView
+            x:Name="RootNav"
+            AlwaysShowHeader="False"
+            IsSettingsVisible="False"
+            OpenPaneLength="248"
+            CompactPaneLength="48"
+            CompactModeThresholdWidth="720"
+            ExpandedModeThresholdWidth="1024"
+            Background="Transparent"
+            Foreground="{ThemeResource ClashTextPrimaryBrush}"
+            SelectionChanged="RootNav_SelectionChanged">
+
+            <!-- 规范：NavigationView 的 MenuItems / 图标使用 Segoe MDL2 Assets。 -->
+            <NavigationView.MenuItems>
+                <NavigationViewItem x:Name="NodesNavItem" Content="代理节点" Tag="nodes" IsSelected="True">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE774;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ModeNavItem" Content="模式设置" Tag="mode">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE703;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ProfilesNavItem" Content="配置订阅" Tag="profiles">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE8A5;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="ConnectionsNavItem" Content="连接" Tag="connections">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE71B;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="RulesNavItem" Content="规则" Tag="rules">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE8FD;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="LogsNavItem" Content="日志" Tag="logs">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE7C3;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="SettingsNavItem" Content="应用设置" Tag="settings">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE713;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <NavigationView.Content>
+                <Grid x:Name="ContentGrid" Background="{ThemeResource ClashWindowBackgroundBrush}">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 顶部页面 CommandBar：48px 紧凑栏，右侧标签，动态溢出。 -->
+                    <CommandBar
+                        x:Name="PageCommandBar"
+                        Grid.Row="0"
+                        Style="{StaticResource ClashCommandBarStyle}"
+                        AutomationProperties.Name="页面命令栏">
+                        <AppBarButton
+                            Label="刷新状态"
+                            AccessKey="R"
+                            Click="Refresh_Click"
+                            AutomationProperties.Name="刷新内核状态"
+                            AutomationProperties.HelpText="立即重新读取后台宿主与 Mihomo 内核状态">
+                            <AppBarButton.Icon>
+                                <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE72C;"/>
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                    </CommandBar>
+
+                    <!-- 内容宿主：四个页面共享同一个 MainViewModel。 -->
+                    <Frame
+                        x:Name="ContentFrame"
+                        Grid.Row="1"
+                        CacheSize="4"
+                        Margin="0"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Stretch"/>
+                </Grid>
+            </NavigationView.Content>
+        </NavigationView>
+    </Grid>
+</Page>

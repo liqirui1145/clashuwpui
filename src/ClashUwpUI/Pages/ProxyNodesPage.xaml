@@ -1,0 +1,287 @@
+<Page
+    x:Class="ClashUwpUI.Pages.ProxyNodesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:ClashUwpUI.ViewModels"
+    NavigationCacheMode="Required"
+    Background="{ThemeResource ClashWindowBackgroundBrush}">
+
+    <!--
+        “代理节点”页：真实 Mihomo 代理组与成员列表。
+        ComboBox 切换所选策略组，ComboBox 切换代理模式，ToggleSwitch 控制系统代理。
+        规范：UWP 控件模式索引 — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/
+              Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
+    -->
+    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="PageWidthStates">
+                <VisualState x:Name="NarrowPage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="BodyGrid.Padding" Value="16,16,16,16"/>
+                        <Setter Target="TopControls.Orientation" Value="Vertical"/>
+                        <Setter Target="TopControls.Spacing" Value="12"/>
+                        <Setter Target="GroupControls.Orientation" Value="Vertical"/>
+                        <Setter Target="GroupControls.Spacing" Value="12"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="MediumPage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="BodyGrid.Padding" Value="24,24,24,24"/>
+                        <Setter Target="TopControls.Orientation" Value="Horizontal"/>
+                        <Setter Target="TopControls.Spacing" Value="24"/>
+                        <Setter Target="GroupControls.Orientation" Value="Horizontal"/>
+                        <Setter Target="GroupControls.Spacing" Value="12"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WidePage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1024"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="BodyGrid.Padding" Value="32,24,32,24"/>
+                        <Setter Target="TopControls.Orientation" Value="Horizontal"/>
+                        <Setter Target="TopControls.Spacing" Value="24"/>
+                        <Setter Target="GroupControls.Orientation" Value="Horizontal"/>
+                        <Setter Target="GroupControls.Spacing" Value="12"/>
+                        <Setter Target="SummaryPanel.Visibility" Value="Visible"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <Grid x:Name="BodyGrid" Padding="16,16,16,16" ColumnSpacing="24">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid x:Name="LeftColumn" Grid.Column="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <StackPanel Grid.Row="0" Spacing="12" Margin="0,0,0,16">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="代理节点" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
+                        <TextBlock
+                            Text="真实 Mihomo 代理组。点击成员即可切换当前策略组的选择；自动策略组由内核决定。"
+                            Style="{StaticResource ClashCaptionTextStyle}"/>
+                    </StackPanel>
+
+                    <StackPanel x:Name="TopControls" Orientation="Vertical" Spacing="12" Margin="0,4,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock Text="代理模式" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <ComboBox
+                                x:Name="ModeCombo"
+                                Width="160"
+                                Style="{StaticResource ClashComboBoxStyle}"
+                                SelectedIndex="{x:Bind ViewModel.SelectedModeIndex, Mode=OneWay}"
+                                SelectionChanged="ModeCombo_SelectionChanged"
+                                AutomationProperties.Name="代理模式"
+                                AutomationProperties.HelpText="切换 Mihomo 的 Rule、Global 或 Direct 模式">
+                                <ComboBoxItem Content="Rule"/>
+                                <ComboBoxItem Content="Global"/>
+                                <ComboBoxItem Content="Direct"/>
+                            </ComboBox>
+                        </StackPanel>
+
+                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock Text="系统代理" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center"/>
+                            <ToggleSwitch
+                                x:Name="SystemProxyToggle"
+                                Style="{StaticResource ClashToggleSwitchStyle}"
+                                IsOn="{x:Bind ViewModel.SystemProxyEnabled, Mode=OneWay}"
+                                OnContent="开启"
+                                OffContent="关闭"
+                                Toggled="SystemProxyToggle_Toggled"
+                                AutomationProperties.Name="系统代理总开关"
+                                AutomationProperties.HelpText="写入当前用户 WinINET 系统代理，指向 Mihomo 混合端口"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel x:Name="GroupControls" Orientation="Vertical" Spacing="12" Margin="0,4,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock Text="策略组" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <ComboBox
+                                x:Name="GroupCombo"
+                                Width="200"
+                                Style="{StaticResource ClashComboBoxStyle}"
+                                ItemsSource="{x:Bind ViewModel.Groups, Mode=OneWay}"
+                                SelectedIndex="{x:Bind ViewModel.SelectedGroupIndex, Mode=OneWay}"
+                                SelectionChanged="GroupCombo_SelectionChanged"
+                                AutomationProperties.Name="策略组"
+                                AutomationProperties.HelpText="选择要查看的 Mihomo 代理组"/>
+                        </StackPanel>
+                        <Button
+                            x:Name="TestDelayButton"
+                            Style="{StaticResource ClashButtonStyle}"
+                            Click="TestDelay_Click"
+                            AutomationProperties.Name="测试当前策略组延迟"
+                            AutomationProperties.HelpText="通过 Mihomo 的组延迟接口测试当前策略组全部成员">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="&#xE916;" Style="{StaticResource ClashIconGlyphStyle}" AutomationProperties.AccessibilityView="Raw"/>
+                                <TextBlock Text="测试延迟" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+
+                <Grid Grid.Row="1">
+                    <ListView
+                        x:Name="NodeList"
+                        ItemsSource="{x:Bind ViewModel.Nodes, Mode=OneWay}"
+                        SelectionMode="None"
+                        IsItemClickEnabled="True"
+                        ItemClick="NodeList_ItemClick"
+                        ItemContainerStyle="{StaticResource ClashListViewItemStyle}"
+                        AutomationProperties.Name="代理组节点列表"
+                        AutomationProperties.HelpText="使用方向键移动，回车或空格切换到所选节点">
+                        <ListView.Header>
+                            <Grid Padding="16,4,16,4" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="24"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="1" Text="节点 / 策略" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                <TextBlock Grid.Column="2" Text="延迟" Style="{StaticResource ClashCaptionTextStyle}" MinWidth="64" TextAlignment="Center"/>
+                            </Grid>
+                        </ListView.Header>
+                        <ListView.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ProxyNodeViewModel">
+                                <Grid Padding="16,12,16,12" ColumnSpacing="12" MinHeight="64">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="24"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <!-- 当前生效成员：对勾使用系统强调色。 -->
+                                    <TextBlock
+                                        Grid.Column="0"
+                                        Text="&#xE73E;"
+                                        Style="{StaticResource ClashIconGlyphStyle}"
+                                        Foreground="{ThemeResource ClashAccentBrush}"
+                                        Visibility="{x:Bind CurrentVisibility, Mode=OneWay}"
+                                        AutomationProperties.AccessibilityView="Raw"/>
+                                    <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                        <TextBlock
+                                            Text="{x:Bind Name, Mode=OneWay}"
+                                            Style="{StaticResource ClashBodyStrongTextStyle}"
+                                            TextWrapping="NoWrap"
+                                            TextTrimming="CharacterEllipsis"
+                                            AutomationProperties.AccessibilityView="Raw"/>
+                                        <TextBlock
+                                            Text="{x:Bind Subtitle, Mode=OneWay}"
+                                            Style="{StaticResource ClashCaptionTextStyle}"
+                                            TextWrapping="NoWrap"
+                                            TextTrimming="CharacterEllipsis"
+                                            AutomationProperties.AccessibilityView="Raw"/>
+                                    </StackPanel>
+                                    <Border
+                                        Grid.Column="2"
+                                        MinWidth="64"
+                                        Padding="8,4,8,4"
+                                        VerticalAlignment="Center"
+                                        CornerRadius="2"
+                                        Background="{ThemeResource ClashPillBackgroundBrush}">
+                                        <TextBlock
+                                            Text="{x:Bind LatencyText, Mode=OneWay}"
+                                            Style="{StaticResource ClashCaptionTextStyle}"
+                                            Foreground="{ThemeResource ClashTextPrimaryBrush}"
+                                            TextAlignment="Center"
+                                            TextWrapping="NoWrap"
+                                            AutomationProperties.AccessibilityView="Raw"/>
+                                    </Border>
+                                </Grid>
+                            </DataTemplate>
+                        </ListView.ItemTemplate>
+                    </ListView>
+
+                    <StackPanel
+                        Visibility="{x:Bind ViewModel.NodesEmptyVisibility, Mode=OneWay}"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="8"
+                        Margin="24">
+                        <TextBlock Text="&#xE774;" Style="{StaticResource ClashIconGlyphStyle}" FontSize="28" LineHeight="32" Foreground="{ThemeResource ClashTextSecondaryBrush}" AutomationProperties.AccessibilityView="Raw"/>
+                        <TextBlock Text="当前策略组没有成员" Style="{StaticResource ClashSubtitleTextStyle}" TextAlignment="Center"/>
+                        <TextBlock Text="请到“配置订阅”导入有效 Clash 配置，或等待内核启动完成。" Style="{StaticResource ClashCaptionTextStyle}" TextAlignment="Center"/>
+                    </StackPanel>
+                </Grid>
+            </Grid>
+
+            <!-- 1024+：右侧真实运行概览。 -->
+            <Border
+                x:Name="SummaryPanel"
+                Grid.Column="1"
+                Width="248"
+                VerticalAlignment="Top"
+                Visibility="Collapsed"
+                Padding="16"
+                CornerRadius="2"
+                Background="{ThemeResource ClashCardBackgroundBrush}"
+                BorderBrush="{ThemeResource ClashDividerBrush}"
+                BorderThickness="1"
+                AutomationProperties.Name="内核与配置概览">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="运行概览" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}" Margin="0,0,0,4"/>
+
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="内核状态" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.BackendStatusDetailText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="内核版本" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.CoreVersionText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="TUN 模式" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.TunSummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="当前配置" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="当前策略组" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.SelectedGroupNameText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{x:Bind ViewModel.SelectedGroupTypeText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="当前生效节点" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.SelectedGroupNowText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="节点 / 成员数量" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.NodeCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="累计流量" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <TextBlock Text="↑" Style="{StaticResource ClashBodyTextStyle}"/>
+                            <TextBlock Text="{x:Bind ViewModel.UploadTotalText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}"/>
+                            <TextBlock Text="  ↓" Style="{StaticResource ClashBodyTextStyle}" Margin="8,0,0,0"/>
+                            <TextBlock Text="{x:Bind ViewModel.DownloadTotalText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="活动连接" Style="{StaticResource ClashCaptionTextStyle}"/>
+                        <TextBlock Text="{x:Bind ViewModel.ConnectionCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                    </StackPanel>
+                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}" Margin="0,4,0,4"/>
+                    <TextBlock Text="{x:Bind ViewModel.ControllerAddress, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                    <TextBlock Text="{x:Bind ViewModel.AppVersionText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Page>

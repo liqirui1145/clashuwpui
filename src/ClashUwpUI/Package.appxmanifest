@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+    xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+    xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
+    xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+    xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+    xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+    xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+    IgnorableNamespaces="uap mp desktop desktop6 rescap">
+
+    <!--
+        Publisher 必须与签名证书 Subject 完全一致。
+        这里使用本地开发测试证书 CN=ClashUwpUI Dev；正式发布时替换为受信任证书并同步修改。
+
+        最低目标版本：
+        TargetDeviceFamily MinVersion = 10.0.16299.0 (Windows 10 1709 / Fall Creators Update)
+        这是 NavigationView、HostBackdrop AcrylicBrush、Reveal 的原生最低版本。
+        MaxVersionTested 只表示已测试的最高版本，不提高最低要求。
+    -->
+    <Identity
+        Name="ClashUwpUI"
+        Publisher="CN=ClashUwpUI Dev"
+        Version="1.1.2.0"/>
+
+    <!-- Windows Phone 时代遗留的可忽略标识；保留它可满足 UWP 打包目标对 mp 命名空间的校验。 -->
+    <mp:PhoneIdentity
+        PhoneProductId="b5d7d1a4-2f4a-4a26-9b76-7f1d2c5a8f10"
+        PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
+
+    <Properties>
+        <DisplayName>Clash 代理管理器</DisplayName>
+        <PublisherDisplayName>ClashUwpUI</PublisherDisplayName>
+        <Logo>Assets\StoreLogo.png</Logo>
+        <!-- 与 unvirtualizedResources 能力配套：系统代理写入当前用户真实 HKCU，其他进程可见。
+             需要 Windows 10 1903（18362）及以上；更低版本会忽略此属性，届时系统代理只落在包虚拟注册表内。 -->
+        <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+    </Properties>
+
+    <Dependencies>
+        <TargetDeviceFamily
+            Name="Windows.Universal"
+            MinVersion="10.0.16299.0"
+            MaxVersionTested="10.0.19041.0"/>
+    </Dependencies>
+
+    <Resources>
+        <Resource Language="zh-CN"/>
+        <Resource Language="en-US"/>
+    </Resources>
+
+    <Applications>
+        <Application
+            Id="App"
+            Executable="$targetnametoken$.exe"
+            EntryPoint="ClashUwpUI.App">
+            <!-- Win32 后台宿主：由 FullTrustProcessLauncher 启动，托管 Mihomo 内核、订阅下载与系统代理。 -->
+            <Extensions>
+                <desktop:Extension Category="windows.fullTrustProcess" Executable="Backend\ClashUwpUI.Backend.exe">
+                    <desktop:FullTrustProcess>
+                        <desktop:ParameterGroup GroupId="watchdog" Parameters="--watchdog" />
+                    </desktop:FullTrustProcess>
+                </desktop:Extension>
+            </Extensions>
+            <uap:VisualElements
+                DisplayName="Clash 代理管理器"
+                Description="基于 Mihomo 内核的 Windows 10 UWP 代理管理器"
+                BackgroundColor="#1C1C1C"
+                Square150x150Logo="Assets\Square150x150Logo.png"
+                Square44x44Logo="Assets\Square44x44Logo.png">
+                <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png"/>
+                <uap:SplashScreen Image="Assets\SplashScreen.png" BackgroundColor="#1C1C1C"/>
+            </uap:VisualElements>
+        </Application>
+    </Applications>
+
+    <!-- runFullTrust：启动随包 Win32 后台宿主（Mihomo 内核管理器）。 -->
+    <Capabilities>
+        <Capability Name="internetClient" />
+        <Capability Name="privateNetworkClientServer" />
+        <rescap:Capability Name="runFullTrust" />
+        <!-- 关闭 HKCU 注册表虚拟化：系统代理必须写入当前用户真实的 Internet Settings 键，才能被 WinINET 及其他应用看到。 -->
+        <rescap:Capability Name="unvirtualizedResources" />
+    </Capabilities>
+</Package>

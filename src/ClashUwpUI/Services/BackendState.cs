@@ -1,0 +1,320 @@
+using System;
+using System.Collections.Generic;
+using Windows.Data.Json;
+
+namespace ClashUwpUI.Services
+{
+    public sealed class BackendState
+    {
+        public string Status { get; set; } = "stopped";
+        public string Error { get; set; } = "";
+        public string CoreVersion { get; set; } = "";
+        public string Controller { get; set; } = "";
+        public int CorePid { get; set; }
+        public int BackendMixedPort { get; set; }
+        public int UptimeSeconds { get; set; }
+        public bool BackendElevated { get; set; }
+
+        public string Mode { get; set; } = "rule";
+        public bool SystemProxyEnabled { get; set; }
+        public bool TunEnabled { get; set; }
+        public string TunStack { get; set; } = "gvisor";
+
+        public int MixedPort { get; set; } = 17890;
+        public int ControllerPort { get; set; } = 19090;
+        public bool AllowLan { get; set; }
+        public string LogLevel { get; set; } = "info";
+        public bool Ipv6 { get; set; }
+        public bool UnifiedDelay { get; set; } = true;
+        public string TestUrl { get; set; } = "http://www.gstatic.com/generate_204";
+        public string SystemProxyBypass { get; set; } = "";
+
+        public string ActiveProfileId { get; set; } = "";
+        public string SelectedGroup { get; set; } = "";
+
+        public List<BackendProfile> Profiles { get; } = new List<BackendProfile>();
+        public List<BackendGroup> Groups { get; } = new List<BackendGroup>();
+        public List<BackendRule> Rules { get; } = new List<BackendRule>();
+        public List<BackendConnection> Connections { get; } = new List<BackendConnection>();
+        public List<BackendLog> Logs { get; } = new List<BackendLog>();
+
+        public int RuleCount { get; set; }
+        public int ConnectionCount { get; set; }
+        public long UploadTotal { get; set; }
+        public long DownloadTotal { get; set; }
+
+        public static bool TryParse(string json, out BackendState state)
+        {
+            state = null;
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return false;
+            }
+
+            try
+            {
+                var root = JsonObject.Parse(json);
+                var result = new BackendState();
+
+                var backend = Obj(root, "backend");
+                if (backend != null)
+                {
+                    result.Status = Str(backend, "status", "stopped");
+                    result.Error = Str(backend, "error", "");
+                    result.CoreVersion = Str(backend, "core_version", "");
+                    result.Controller = Str(backend, "controller", "");
+                    result.CorePid = Int(backend, "pid", 0);
+                    result.BackendMixedPort = Int(backend, "mixed_port", 0);
+                    result.UptimeSeconds = Int(backend, "uptime_seconds", 0);
+                    result.BackendElevated = Bool(backend, "elevated", false);
+                }
+
+                result.Mode = Str(root, "mode", "rule").ToLowerInvariant();
+                result.SystemProxyEnabled = Bool(root, "system_proxy_enabled", false);
+                result.ActiveProfileId = Str(root, "active_profile_id", "");
+                result.SelectedGroup = Str(root, "selected_group", "");
+
+                var settings = Obj(root, "settings");
+                if (settings != null)
+                {
+                    result.MixedPort = Int(settings, "mixed_port", 17890);
+                    result.ControllerPort = Int(settings, "controller_port", 19090);
+                    result.AllowLan = Bool(settings, "allow_lan", false);
+                    result.LogLevel = Str(settings, "log_level", "info");
+                    result.Ipv6 = Bool(settings, "ipv6", false);
+                    result.UnifiedDelay = Bool(settings, "unified_delay", true);
+                    result.TestUrl = Str(settings, "test_url", result.TestUrl);
+                    result.SystemProxyBypass = Str(settings, "system_proxy_bypass", "");
+                    result.TunEnabled = Bool(settings, "tun_enabled", false);
+                    result.TunStack = Str(settings, "tun_stack", "gvisor");
+                }
+
+                foreach (var item in Arr(root, "profiles"))
+                {
+                    if (!(item.ValueType == JsonValueType.Object)) continue;
+                    var o = item.GetObject();
+                    result.Profiles.Add(new BackendProfile
+                    {
+                        Id = Str(o, "id", ""),
+                        Name = Str(o, "name", "未命名配置"),
+                        Type = Str(o, "type", "local"),
+                        Host = Str(o, "host", ""),
+                        Updated = Str(o, "updated", ""),
+                        Size = Long(o, "size", 0),
+                        Selected = Bool(o, "selected", false)
+                    });
+                }
+
+                foreach (var item in Arr(root, "groups"))
+                {
+                    if (!(item.ValueType == JsonValueType.Object)) continue;
+                    var o = item.GetObject();
+                    var group = new BackendGroup
+                    {
+                        Name = Str(o, "name", ""),
+                        Type = Str(o, "type", "Group"),
+                        Now = Str(o, "now", ""),
+                        Selectable = Bool(o, "selectable", false)
+                    };
+                    foreach (var mEl in Arr(o, "members"))
+                    {
+                        if (!(mEl.ValueType == JsonValueType.Object)) continue;
+                        var m = mEl.GetObject();
+                        group.Members.Add(new BackendMember
+                        {
+                            Name = Str(m, "name", ""),
+                            Type = Str(m, "type", "Proxy"),
+                            Latency = Int(m, "latency", -1),
+                            Alive = Bool(m, "alive", true),
+                            Current = Bool(m, "current", false)
+                        });
+                    }
+                    result.Groups.Add(group);
+                }
+
+                foreach (var item in Arr(root, "rules"))
+                {
+                    if (!(item.ValueType == JsonValueType.Object)) continue;
+                    var o = item.GetObject();
+                    result.Rules.Add(new BackendRule
+                    {
+                        Type = Str(o, "type", ""),
+                        Payload = Str(o, "payload", ""),
+                        Proxy = Str(o, "proxy", "")
+                    });
+                }
+
+                foreach (var item in Arr(root, "connections"))
+                {
+                    if (!(item.ValueType == JsonValueType.Object)) continue;
+                    var o = item.GetObject();
+                    result.Connections.Add(new BackendConnection
+                    {
+                        Name = Str(o, "name", ""),
+                        Subtitle = Str(o, "subtitle", ""),
+                        Detail = Str(o, "detail", ""),
+                        Chain = Str(o, "chain", "")
+                    });
+                }
+
+                foreach (var item in Arr(root, "logs"))
+                {
+                    if (!(item.ValueType == JsonValueType.Object)) continue;
+                    var o = item.GetObject();
+                    result.Logs.Add(new BackendLog
+                    {
+                        Time = Str(o, "time", ""),
+                        Level = Str(o, "level", "info"),
+                        Message = Str(o, "message", "")
+                    });
+                }
+
+                result.RuleCount = Int(root, "rule_count", result.Rules.Count);
+                result.ConnectionCount = Int(root, "connection_count", result.Connections.Count);
+                result.UploadTotal = Long(root, "upload_total", 0);
+                result.DownloadTotal = Long(root, "download_total", 0);
+                state = result;
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static JsonObject Obj(JsonObject obj, string key)
+        {
+            if (obj == null) return null;
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.Object ? value.GetObject() : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private static JsonArray Arr(JsonObject obj, string key)
+        {
+            if (obj == null) return new JsonArray();
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.Array ? value.GetArray() : new JsonArray();
+            }
+            catch
+            {
+                return new JsonArray();
+            }
+        }
+
+        private static string Str(JsonObject obj, string key, string fallback)
+        {
+            if (obj == null) return fallback;
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.String ? value.GetString() : fallback;
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+
+        private static bool Bool(JsonObject obj, string key, bool fallback)
+        {
+            if (obj == null) return fallback;
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.Boolean ? value.GetBoolean() : fallback;
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+
+        private static int Int(JsonObject obj, string key, int fallback)
+        {
+            if (obj == null) return fallback;
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.Number ? (int)value.GetNumber() : fallback;
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+
+        private static long Long(JsonObject obj, string key, long fallback)
+        {
+            if (obj == null) return fallback;
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.Number ? (long)value.GetNumber() : fallback;
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+    }
+
+    public sealed class BackendProfile
+    {
+        public string Id { get; set; }
+        public string Name { get; set; }
+        public string Type { get; set; }
+        public string Host { get; set; }
+        public string Updated { get; set; }
+        public long Size { get; set; }
+        public bool Selected { get; set; }
+    }
+
+    public sealed class BackendGroup
+    {
+        public string Name { get; set; }
+        public string Type { get; set; }
+        public string Now { get; set; }
+        public bool Selectable { get; set; }
+        public List<BackendMember> Members { get; } = new List<BackendMember>();
+    }
+
+    public sealed class BackendMember
+    {
+        public string Name { get; set; }
+        public string Type { get; set; }
+        public int Latency { get; set; }
+        public bool Alive { get; set; }
+        public bool Current { get; set; }
+    }
+
+    public sealed class BackendRule
+    {
+        public string Type { get; set; }
+        public string Payload { get; set; }
+        public string Proxy { get; set; }
+    }
+
+    public sealed class BackendConnection
+    {
+        public string Name { get; set; }
+        public string Subtitle { get; set; }
+        public string Detail { get; set; }
+        public string Chain { get; set; }
+    }
+
+    public sealed class BackendLog
+    {
+        public string Time { get; set; }
+        public string Level { get; set; }
+        public string Message { get; set; }
+    }
+}

@@ -1,0 +1,2111 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace ClashUwpUI.Backend;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        try
+        {
+            var host = new BackendHost(args);
+            host.RunAsync().GetAwaiter().GetResult();
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                var fallback = Path.Combine(Path.GetTempPath(), "ClashUwpUI.Backend.fatal.log");
+                File.AppendAllText(fallback, DateTime.Now.ToString("O") + " " + ex + Environment.NewLine);
+            }
+            catch
+            {
+            }
+
+            return 1;
+        }
+    }
+}
+
+internal sealed class GroupState
+{
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "";
+    public string Now { get; set; } = "";
+    public bool Selectable { get; set; }
+    public List<MemberState> Members { get; set; } = new();
+}
+
+internal sealed class MemberState
+{
+    public string Name { get; set; } = "";
+    public string Type { get; set; } = "";
+    public int Latency { get; set; } = -1;
+    public bool Alive { get; set; } = true;
+}
+
+internal sealed class RuleState
+{
+    public string Type { get; set; } = "";
+    public string Payload { get; set; } = "";
+    public string Proxy { get; set; } = "";
+}
+
+internal sealed class ConnectionState
+{
+    public string Name { get; set; } = "";
+    public string Subtitle { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string Chain { get; set; } = "";
+}
+
+internal sealed class BackendHost
+{
+    public static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    private static readonly JsonSerializerOptions CompactJsonOptions = new()
+    {
+        WriteIndented = false,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
+    private static readonly string[] ValidModes = { "rule", "global", "direct" };
+
+    private readonly string _stateDir;
+    private readonly string _workDir;
+    private readonly string _profilesDir;
+    private readonly string _incomingDir;
+    private readonly string _statePath;
+    private readonly string _settingsPath;
+    private readonly string _profilesDocPath;
+    private readonly string _sysBackupPath;
+    private readonly string _backendLogPath;
+    private readonly string _heartbeatPath;
+    private readonly string _exeDir;
+    private readonly string _mihomoPath;
+    private readonly string _geoDir;
+
+    private readonly HttpClient _http;
+    private readonly HttpClient _downloadHttp;
+    private readonly SystemProxyManager _sysProxy;
+    private readonly object _logsLock = new();
+    private readonly List<LogLine> _logs = new();
+    private readonly Dictionary<string, int> _latencies = new(StringComparer.Ordinal);
+
+    private Mutex? _mutex;
+    private AppSettings _settings = new();
+    private ProfilesDocument _profiles = new();
+    private Process? _core;
+    private bool _stopping;
+    private bool _restartRequested = true;
+    private DateTime _nextRestartUtc = DateTime.MinValue;
+    private DateTime _startedUtc = DateTime.UtcNow;
+    private string _status = "starting";
+    private string _error = "";
+    private string _coreVersion = "";
+    private long _revision;
+    private bool _watchdogEnabled;
+    private bool _suspensionNoticeLogged;
+    private bool _runningTun;
+    private bool _exitRequested;
+    private readonly bool _isElevated;
+    private readonly string _elevateAttemptPath;
+
+    private List<GroupState> _groups = new();
+    private string _selectedGroup = "";
+    private List<RuleState> _rules = new();
+    private int _ruleCount;
+    private List<ConnectionState> _connections = new();
+    private int _connectionCount;
+    private long _uploadTotal;
+    private long _downloadTotal;
+    private DateTime _lastRulesUtc = DateTime.MinValue;
+    private DateTime _lastConnectionsUtc = DateTime.MinValue;
+
+    public BackendHost(string[] args)
+    {
+        _stateDir = ParseStateDir(args);
+        _workDir = Path.Combine(_stateDir, "mihomo");
+        _profilesDir = Path.Combine(_stateDir, "profiles");
+        _incomingDir = Path.Combine(_stateDir, "incoming");
+        _statePath = Path.Combine(_stateDir, "state.json");
+        _settingsPath = Path.Combine(_stateDir, "settings.json");
+        _profilesDocPath = Path.Combine(_stateDir, "profiles.json");
+        _sysBackupPath = Path.Combine(_stateDir, "sysproxy_backup.json");
+        _backendLogPath = Path.Combine(_stateDir, "backend.log");
+        _heartbeatPath = Path.Combine(_stateDir, "ui.heartbeat");
+        _exeDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
+        _mihomoPath = Path.Combine(_exeDir, "mihomo.exe");
+        _geoDir = Path.Combine(_exeDir, "geodata");
+
+        Directory.CreateDirectory(_stateDir);
+        Directory.CreateDirectory(_workDir);
+        Directory.CreateDirectory(_profilesDir);
+        Directory.CreateDirectory(_incomingDir);
+
+        _watchdogEnabled = args.Any(a => string.Equals(a, "--watchdog", StringComparison.OrdinalIgnoreCase));
+        _isElevated = IsProcessElevated();
+        _elevateAttemptPath = Path.Combine(_stateDir, "elevate.attempt");
+
+        // 控制器与订阅下载都不走系统代理，避免开启系统代理后形成回环。
+        _http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(20)
+        };
+        _downloadHttp = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = true })
+        {
+            Timeout = TimeSpan.FromSeconds(30)
+        };
+        _downloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("clash.meta/mihomo ClashUwpUI/1.0");
+
+        _sysProxy = new SystemProxyManager(_sysBackupPath, Log);
+    }
+
+    private static string ParseStateDir(string[] args)
+    {
+        for (int i = 0; i < args.Length - 1; i++)
+        {
+            if (string.Equals(args[i], "--state-dir", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(args[i + 1]))
+            {
+                return Path.GetFullPath(args[i + 1]);
+            }
+        }
+
+        // 经 FullTrustProcessLauncher 启动时没有可用的动态参数；从自身安装位置
+        // （...\Packages\WindowsApps\<PackageFullName>\Backend\）推导包 FamilyName，
+        // 进而找到 %LOCALAPPDATA%\Packages\<FamilyName>\LocalState\Backend。
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        try
+        {
+            var baseDir = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            var packageDir = baseDir?.Parent;
+            if (packageDir != null && packageDir.Name.StartsWith("ClashUwpUI_", StringComparison.OrdinalIgnoreCase))
+            {
+                var parts = packageDir.Name.Split('_');
+                if (parts.Length >= 5)
+                {
+                    var familyName = parts[0] + "_" + parts[parts.Length - 1];
+                    var candidate = Path.Combine(localAppData, "Packages", familyName, "LocalState", "Backend");
+                    if (Directory.Exists(Path.GetDirectoryName(candidate)))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        // 兜底：在 %LOCALAPPDATA%\Packages 下查找本应用的 LocalState（开发包/重签名场景）。
+        try
+        {
+            var packagesRoot = Path.Combine(localAppData, "Packages");
+            var candidates = Directory.GetDirectories(packagesRoot, "ClashUwpUI_*")
+                .Select(d => Path.Combine(d, "LocalState", "Backend"))
+                .Where(Directory.Exists)
+                .OrderByDescending(Directory.GetLastWriteTimeUtc)
+                .ToList();
+            if (candidates.Count > 0)
+            {
+                return candidates[0];
+            }
+        }
+        catch
+        {
+        }
+
+        return Path.Combine(localAppData, "ClashUwpUI", "Backend");
+    }
+
+    public async Task RunAsync()
+    {
+        _mutex = new Mutex(initiallyOwned: true, @"Local\ClashUwpUIBackend", out bool createdNew);
+        if (!createdNew && _isElevated)
+        {
+            // 管理员实例可能在移交过程中比旧实例晚一点拿到互斥量，短暂重试等待。
+            try { _mutex.Dispose(); } catch { }
+            for (int i = 0; i < 50 && !createdNew; i++)
+            {
+                Thread.Sleep(200);
+                _mutex = new Mutex(initiallyOwned: true, @"Local\ClashUwpUIBackend", out createdNew);
+                if (!createdNew)
+                {
+                    try { _mutex.Dispose(); } catch { }
+                }
+            }
+        }
+        if (!createdNew)
+        {
+            return;
+        }
+
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => _sysProxy.RestoreQuietly();
+
+        LoadSettings();
+        LoadProfiles();
+        if (string.IsNullOrWhiteSpace(_settings.Secret))
+        {
+            _settings.Secret = GenerateSecret();
+            SaveSettings();
+        }
+
+        // TUN 需要管理员权限：非管理员实例在启动内核前把控制权移交给提升后的自身。
+        if (_settings.TunEnabled && !_isElevated)
+        {
+            if (ElevationAttemptedRecently(TimeSpan.FromSeconds(20)))
+            {
+                Log("info", "管理员实例正在接管，当前非管理员后台宿主退出。");
+                ReleaseMutexQuietly();
+                return;
+            }
+
+            if (TryElevateForTun())
+            {
+                Log("info", "已请求管理员实例接管 TUN 模式，当前后台宿主退出。");
+                ReleaseMutexQuietly();
+                return;
+            }
+
+            // 提权失败时 TryElevateForTun 已把 TunEnabled 回退为 false，这里继续以标准权限运行。
+        }
+
+        Log("info", $"后台宿主已启动（{(_isElevated ? "管理员权限，支持 TUN" : "标准权限，TUN 关闭")}）；Mihomo 路径：{_mihomoPath}");
+        if (!File.Exists(_mihomoPath))
+        {
+            Log("error", "找不到随包内嵌的 mihomo.exe：" + _mihomoPath);
+        }
+
+        if (_settings.SystemProxyEnabled)
+        {
+            try
+            {
+                _sysProxy.Enable(_settings.MixedPort, _settings.SystemProxyBypass);
+            }
+            catch (Exception ex)
+            {
+                Log("error", "恢复系统代理失败：" + ex.Message);
+                _settings.SystemProxyEnabled = false;
+                SaveSettings();
+            }
+        }
+
+        while (true)
+        {
+            if (_watchdogEnabled)
+            {
+                DateTime lastHeartbeat;
+                try
+                {
+                    lastHeartbeat = File.Exists(_heartbeatPath) ? File.GetLastWriteTimeUtc(_heartbeatPath) : _startedUtc;
+                }
+                catch
+                {
+                    lastHeartbeat = DateTime.UtcNow;
+                }
+
+                if (DateTime.UtcNow - lastHeartbeat > TimeSpan.FromSeconds(30))
+                {
+                    if (IsUiProcessAlive())
+                    {
+                        // UWP 最小化后会被系统挂起，轮询与心跳暂停，但进程仍在；此时保持代理运行。
+                        if (!_suspensionNoticeLogged)
+                        {
+                            _suspensionNoticeLogged = true;
+                            Log("info", "界面心跳暂停但 UWP 进程仍在（应用可能已最小化挂起），保持内核运行。");
+                        }
+                    }
+                    else
+                    {
+                        Log("info", "界面已关闭（心跳超时且找不到 UWP 进程），后台宿主退出并恢复系统代理。");
+                        await ShutdownCoreAsync();
+                        return;
+                    }
+                }
+                else
+                {
+                    _suspensionNoticeLogged = false;
+                }
+            }
+
+            try
+            {
+                await ProcessCommandsAsync();
+                if (_exitRequested)
+                {
+                    Log("info", "已移交管理员实例，后台宿主退出。");
+                    await ShutdownCoreAsync();
+                    return;
+                }
+                await TickCoreAsync();
+                await RefreshControllerAsync();
+                WriteState();
+            }
+            catch (Exception ex)
+            {
+                _error = ex.Message;
+                Log("error", "后台循环异常：" + ex.Message);
+            }
+
+            await Task.Delay(450);
+        }
+    }
+
+    private async Task ShutdownCoreAsync()
+    {
+        _stopping = true;
+        try
+        {
+            await GracefulStopTunAsync();
+            if (_core != null && !_core.HasExited)
+            {
+                _core.Kill(entireProcessTree: true);
+                _core.WaitForExit(3000);
+            }
+        }
+        catch
+        {
+        }
+
+        _core = null;
+        _runningTun = false;
+        _sysProxy.RestoreQuietly();
+    }
+
+    private const string TunDeviceName = "ClashUwpUI";
+
+    /// <summary>在杀掉 mihomo 前先让它优雅关闭 TUN，确保 Wintun 适配器被正常移除，避免残留导致下次创建失败。</summary>
+    private async Task GracefulStopTunAsync()
+    {
+        if (!_runningTun || _core == null || _core.HasExited)
+        {
+            return;
+        }
+
+        try
+        {
+            bool ok = await SendControllerAsync(HttpMethod.Patch, "/configs", "{\"tun\":{\"enable\":false}}", TimeSpan.FromMilliseconds(1800));
+            Log(ok ? "info" : "warning", ok ? "已请求 Mihomo 优雅关闭 TUN 适配器。" : "请求关闭 TUN 适配器未成功，继续停止内核。");
+        }
+        catch
+        {
+        }
+
+        // 给 sing-tun 一点时间完成适配器移除与路由回收。
+        await Task.Delay(600);
+        _runningTun = false;
+    }
+
+    /// <summary>清理上一次异常终止（崩溃、强杀）可能残留的本应用专属 TUN 适配器。</summary>
+    private void RemoveStaleTunAdapterIfAny()
+    {
+        try
+        {
+            bool present = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Any(n => n.Name != null && n.Name.StartsWith(TunDeviceName, StringComparison.OrdinalIgnoreCase));
+            if (!present)
+            {
+                return;
+            }
+
+            Log("warning", $"检测到残留的 {TunDeviceName} 适配器，正在清理…");
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -WindowStyle Hidden -Command \"Get-PnpDevice -Class Net -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -like '" + TunDeviceName + "*' } | Remove-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using var p = Process.Start(psi);
+            p?.WaitForExit(5000);
+            Thread.Sleep(400);
+        }
+        catch (Exception ex)
+        {
+            Log("warning", "清理残留 TUN 适配器失败：" + ex.Message);
+        }
+    }
+
+    private void ReleaseMutexQuietly()
+    {
+        try { _mutex?.ReleaseMutex(); } catch { }
+        try { _mutex?.Dispose(); } catch { }
+        _mutex = null;
+    }
+
+    private static bool IsProcessElevated()
+    {
+        try
+        {
+            using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+            var principal = new System.Security.Principal.WindowsPrincipal(identity);
+            return principal.IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsUiProcessAlive()
+    {
+        try
+        {
+            var processes = Process.GetProcessesByName("ClashUwpUI");
+            bool alive = processes.Length > 0;
+            foreach (var p in processes)
+            {
+                p.Dispose();
+            }
+            return alive;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool ElevationAttemptedRecently(TimeSpan window)
+    {
+        try
+        {
+            return File.Exists(_elevateAttemptPath) &&
+                   (DateTime.UtcNow - File.GetLastWriteTimeUtc(_elevateAttemptPath)) < window;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 以管理员权限重新启动自身（UAC 由系统处理）。成功返回 true，调用方随后应退出当前实例。
+    /// </summary>
+    private bool TryElevateForTun()
+    {
+        try
+        {
+            var exe = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                exe = Process.GetCurrentProcess().MainModule?.FileName ?? "";
+            }
+            if (string.IsNullOrWhiteSpace(exe))
+            {
+                throw new InvalidOperationException("无法确定后台宿主可执行文件路径。");
+            }
+
+            File.WriteAllText(_elevateAttemptPath, DateTime.UtcNow.ToString("O"));
+            var psi = new ProcessStartInfo
+            {
+                FileName = exe,
+                Arguments = $"--state-dir \"{_stateDir}\" --watchdog --elevated",
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            Process.Start(psi);
+            Log("info", "正在请求管理员权限并移交后台宿主以启用 TUN…");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log("error", "启用 TUN 需要管理员权限，提权失败（或用户取消了 UAC）：" + ex.Message);
+            _settings.TunEnabled = false;
+            SaveSettings();
+            return false;
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 配置与配置档案
+    // ---------------------------------------------------------------------
+
+    private void LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(_settingsPath))
+            {
+                _settings = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(_settingsPath), JsonOptions) ?? new AppSettings();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("error", "读取设置失败，使用默认值：" + ex.Message);
+            _settings = new AppSettings();
+        }
+
+        NormalizeSettings();
+    }
+
+    private void NormalizeSettings()
+    {
+        if (_settings.MixedPort < 1024 || _settings.MixedPort > 65535) _settings.MixedPort = 17890;
+        if (_settings.ControllerPort < 1024 || _settings.ControllerPort > 65535) _settings.ControllerPort = 19090;
+        _settings.LogLevel = ValidLogLevels.Contains(_settings.LogLevel) ? _settings.LogLevel : "info";
+        _settings.Mode = NormalizeMode(_settings.Mode);
+        if (string.IsNullOrWhiteSpace(_settings.TestUrl) || !Uri.TryCreate(_settings.TestUrl, UriKind.Absolute, out _))
+            _settings.TestUrl = "http://www.gstatic.com/generate_204";
+        if (string.IsNullOrWhiteSpace(_settings.SystemProxyBypass))
+            _settings.SystemProxyBypass = "<local>;localhost;127.*;10.*;172.16.*;192.168.*";
+        _settings.SelectedGroup ??= "";
+        if (_settings.TunStack != "gvisor" && _settings.TunStack != "system" && _settings.TunStack != "mixed")
+            _settings.TunStack = "gvisor";
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            AtomicWrite(_settingsPath, JsonSerializer.Serialize(_settings, JsonOptions));
+        }
+        catch (Exception ex)
+        {
+            Log("error", "保存设置失败：" + ex.Message);
+        }
+    }
+
+    private void LoadProfiles()
+    {
+        try
+        {
+            if (File.Exists(_profilesDocPath))
+            {
+                _profiles = JsonSerializer.Deserialize<ProfilesDocument>(File.ReadAllText(_profilesDocPath), JsonOptions)
+                    ?? new ProfilesDocument();
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("error", "读取配置档案索引失败：" + ex.Message);
+            _profiles = new ProfilesDocument();
+        }
+
+        _profiles.Items ??= new List<ProfileInfo>();
+        _profiles.Items.RemoveAll(p => string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.File));
+        if (!_profiles.Items.Any(p => p.Id == _profiles.ActiveId))
+        {
+            _profiles.ActiveId = "";
+        }
+    }
+
+    private void SaveProfiles()
+    {
+        try
+        {
+            AtomicWrite(_profilesDocPath, JsonSerializer.Serialize(_profiles, JsonOptions));
+        }
+        catch (Exception ex)
+        {
+            Log("error", "保存配置档案索引失败：" + ex.Message);
+        }
+    }
+
+    private ProfileInfo? ActiveProfile =>
+        _profiles.Items.FirstOrDefault(p => string.Equals(p.Id, _profiles.ActiveId, StringComparison.Ordinal));
+
+    private string? ReadActiveProfileYaml()
+    {
+        var active = ActiveProfile;
+        if (active == null)
+        {
+            return null;
+        }
+
+        var path = Path.Combine(_profilesDir, Path.GetFileName(active.File));
+        return File.Exists(path) ? File.ReadAllText(path) : null;
+    }
+
+    private async Task<string> DownloadProfileAsync(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException("订阅链接必须是 http 或 https 绝对地址。");
+        }
+
+        try
+        {
+            return await DownloadOnceAsync(_downloadHttp, uri);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Log("warning", "直连下载订阅失败，1 秒后重试：" + ex.Message);
+            await Task.Delay(1000);
+            try
+            {
+                return await DownloadOnceAsync(_downloadHttp, uri);
+            }
+            catch (Exception ex2) when (ex2 is HttpRequestException or TaskCanceledException)
+            {
+                // 本机已配置代理（例如 Clash Verge）且订阅站点直连不稳定时，回退使用系统代理。
+                Log("warning", "直连重试仍失败，尝试通过系统代理下载：" + ex2.Message);
+                using var proxied = new HttpClient(new HttpClientHandler { UseProxy = true, AllowAutoRedirect = true })
+                {
+                    Timeout = TimeSpan.FromSeconds(30)
+                };
+                proxied.DefaultRequestHeaders.UserAgent.ParseAdd("clash.meta/mihomo ClashUwpUI/1.0");
+                return await DownloadOnceAsync(proxied, uri);
+            }
+        }
+    }
+
+    private static async Task<string> DownloadOnceAsync(HttpClient client, Uri uri)
+    {
+        using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"订阅服务器返回 HTTP {(int)response.StatusCode}。");
+        }
+
+        if (response.Content.Headers.ContentLength is > 12 * 1024 * 1024)
+        {
+            throw new InvalidOperationException("订阅内容超过 12 MB 限制。");
+        }
+
+        var bytes = await response.Content.ReadAsByteArrayAsync();
+        if (bytes.Length > 12 * 1024 * 1024)
+        {
+            throw new InvalidOperationException("订阅内容超过 12 MB 限制。");
+        }
+
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private void EnsurePortsAvailable()
+    {
+        if (!IsPortFree(_settings.MixedPort))
+        {
+            int newPort = PickFreePort();
+            Log("warning", $"混合端口 {_settings.MixedPort} 已被占用，改用 {newPort}。");
+            _settings.MixedPort = newPort;
+            SaveSettings();
+        }
+
+        if (!IsPortFree(_settings.ControllerPort))
+        {
+            int newPort = PickFreePort();
+            Log("warning", $"控制器端口 {_settings.ControllerPort} 已被占用，改用 {newPort}。");
+            _settings.ControllerPort = newPort;
+            SaveSettings();
+        }
+    }
+
+    private static bool IsPortFree(int port)
+    {
+        TcpListener? listener = null;
+        try
+        {
+            listener = new TcpListener(IPAddress.Loopback, port);
+            listener.Start();
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            try { listener?.Stop(); } catch { }
+        }
+    }
+
+    private static int PickFreePort()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+        return port;
+    }
+
+    // ---------------------------------------------------------------------
+    // Mihomo 进程管理
+    // ---------------------------------------------------------------------
+
+    private async Task TickCoreAsync()
+    {
+        bool needsRestart = _restartRequested || _core == null || _core.HasExited;
+        if (!needsRestart)
+        {
+            return;
+        }
+
+        if (DateTime.UtcNow < _nextRestartUtc)
+        {
+            return;
+        }
+
+        if (_core != null)
+        {
+            if (!_core.HasExited)
+            {
+                Log("info", "正在停止 Mihomo 内核以应用新配置…");
+            }
+            else if (!_stopping && _error.Length == 0)
+            {
+                Log("warning", $"Mihomo 内核进程已退出（退出码 {_core.ExitCode}），准备重启。");
+            }
+
+            _stopping = true;
+            try
+            {
+                await GracefulStopTunAsync();
+                if (!_core.HasExited)
+                {
+                    _core.Kill(entireProcessTree: true);
+                    _core.WaitForExit(3000);
+                }
+            }
+            catch
+            {
+            }
+
+            _core = null;
+        }
+
+        _restartRequested = false;
+        _stopping = false;
+        EnsurePortsAvailable();
+        bool ok = await StartCoreAsync();
+        if (!ok)
+        {
+            _nextRestartUtc = DateTime.UtcNow.AddSeconds(5);
+            _status = "error";
+        }
+    }
+
+    private async Task<bool> StartCoreAsync()
+    {
+        _status = "starting";
+        _error = "";
+        _coreVersion = "";
+        _latencies.Clear();
+        _lastRulesUtc = DateTime.MinValue;
+        _lastConnectionsUtc = DateTime.MinValue;
+
+        if (!File.Exists(_mihomoPath))
+        {
+            _error = "找不到 mihomo.exe：" + _mihomoPath;
+            Log("error", _error);
+            return false;
+        }
+
+        try
+        {
+            var profileYaml = ReadActiveProfileYaml();
+            var configYaml = MihomoConfigBuilder.BuildConfig(_settings, profileYaml);
+            Directory.CreateDirectory(_workDir);
+            AtomicWrite(Path.Combine(_workDir, "config.yaml"), configYaml);
+            CopyGeoData();
+
+            if (_settings.TunEnabled && _isElevated)
+            {
+                RemoveStaleTunAdapterIfAny();
+            }
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = _mihomoPath,
+                Arguments = $"-d \"{_workDir}\" -f \"{Path.Combine(_workDir, "config.yaml")}\"",
+                WorkingDirectory = _workDir,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+
+            var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+            proc.OutputDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                {
+                    HandleCoreOutput(e.Data, isError: false);
+                }
+            };
+            proc.ErrorDataReceived += (_, e) =>
+            {
+                if (!string.IsNullOrWhiteSpace(e.Data))
+                {
+                    HandleCoreOutput(e.Data, isError: true);
+                }
+            };
+
+            if (!proc.Start())
+            {
+                _error = "无法启动 mihomo.exe。";
+                Log("error", _error);
+                return false;
+            }
+
+            _core = proc;
+            _startedUtc = DateTime.UtcNow;
+            proc.BeginOutputReadLine();
+            proc.BeginErrorReadLine();
+
+            // 等待外部控制器就绪。
+            var deadline = DateTime.UtcNow.AddSeconds(8);
+            while (DateTime.UtcNow < deadline)
+            {
+                if (proc.HasExited)
+                {
+                    _error = $"Mihomo 启动后立即退出（退出码 {proc.ExitCode}）。请查看日志中的配置错误。";
+                    Log("error", _error);
+                    _core = null;
+                    return false;
+                }
+
+                try
+                {
+                    using var version = await GetControllerJsonAsync("/version", TimeSpan.FromMilliseconds(900));
+                    _coreVersion = version.RootElement.TryGetProperty("version", out var v) ? "Mihomo " + v.GetString() : "Mihomo";
+                    break;
+                }
+                catch
+                {
+                    await Task.Delay(220);
+                }
+            }
+
+            if (string.IsNullOrEmpty(_coreVersion))
+            {
+                _error = "Mihomo 外部控制器在 8 秒内没有就绪。";
+                Log("error", _error);
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                _core = null;
+                return false;
+            }
+
+            _status = "running";
+            _error = "";
+            _runningTun = _settings.TunEnabled;
+            Log("info", $"Mihomo 内核已启动：{_coreVersion}（PID {proc.Id}，混合端口 {_settings.MixedPort}，控制器 127.0.0.1:{_settings.ControllerPort}）");
+
+            if (!await PatchModeAsync(_settings.Mode))
+            {
+                Log("warning", "内核已启动，但恢复已保存的代理模式失败。");
+            }
+
+            if (_settings.SystemProxyEnabled)
+            {
+                try
+                {
+                    // 如果端口因冲突发生变化，同步刷新系统代理地址。
+                    _sysProxy.Enable(_settings.MixedPort, _settings.SystemProxyBypass);
+                }
+                catch (Exception ex)
+                {
+                    Log("error", "刷新系统代理地址失败：" + ex.Message);
+                }
+            }
+
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _status = "error";
+            Log("error", "启动 Mihomo 失败：" + ex.Message);
+            return false;
+        }
+    }
+
+    private void CopyGeoData()
+    {
+        if (!Directory.Exists(_geoDir))
+        {
+            return;
+        }
+
+        foreach (var source in Directory.EnumerateFiles(_geoDir))
+        {
+            var dest = Path.Combine(_workDir, Path.GetFileName(source));
+            if (!File.Exists(dest))
+            {
+                try { File.Copy(source, dest); } catch { }
+            }
+        }
+    }
+
+    private void HandleCoreOutput(string line, bool isError)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("payload", out var payload))
+            {
+                var level = root.TryGetProperty("level", out var lv) ? lv.GetString() ?? "info" : "info";
+                Log(level, payload.GetString() ?? "");
+                return;
+            }
+        }
+        catch
+        {
+        }
+
+        Log(isError ? "error" : "info", line);
+    }
+
+    // ---------------------------------------------------------------------
+    // 外部控制器 REST API
+    // ---------------------------------------------------------------------
+
+    private string ControllerUrl(string path) => $"http://127.0.0.1:{_settings.ControllerPort}{path}";
+
+    private HttpRequestMessage ControllerRequest(HttpMethod method, string path)
+    {
+        var request = new HttpRequestMessage(method, ControllerUrl(path));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _settings.Secret);
+        return request;
+    }
+
+    private async Task<JsonDocument> GetControllerJsonAsync(string path, TimeSpan? timeout = null)
+    {
+        using var request = ControllerRequest(HttpMethod.Get, path);
+        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(3));
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token);
+        return JsonDocument.Parse(bytes);
+    }
+
+    private async Task<bool> SendControllerAsync(HttpMethod method, string path, string? jsonBody = null, TimeSpan? timeout = null)
+    {
+        using var request = ControllerRequest(method, path);
+        if (jsonBody != null)
+        {
+            request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+        }
+
+        using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(4));
+        using var response = await _http.SendAsync(request, cts.Token);
+        return response.IsSuccessStatusCode;
+    }
+
+    private async Task<bool> PatchModeAsync(string mode)
+    {
+        try
+        {
+            var body = JsonSerializer.Serialize(new { mode });
+            return await SendControllerAsync(HttpMethod.Patch, "/configs", body);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task RefreshControllerAsync()
+    {
+        if (_core == null || _core.HasExited || _status != "running")
+        {
+            return;
+        }
+
+        try
+        {
+            using (var proxies = await GetControllerJsonAsync("/proxies"))
+            {
+                BuildGroups(proxies.RootElement);
+            }
+
+            try
+            {
+                using (var configs = await GetControllerJsonAsync("/configs"))
+                {
+                    if (configs.RootElement.TryGetProperty("mode", out var modeEl) && modeEl.ValueKind == JsonValueKind.String)
+                    {
+                        var newMode = NormalizeMode(modeEl.GetString());
+                        if (!string.Equals(newMode, _settings.Mode, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _settings.Mode = newMode;
+                            SaveSettings();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            if (DateTime.UtcNow - _lastRulesUtc > TimeSpan.FromSeconds(4))
+            {
+                _lastRulesUtc = DateTime.UtcNow;
+                try
+                {
+                    using var rules = await GetControllerJsonAsync("/rules");
+                    BuildRules(rules.RootElement);
+                }
+                catch
+                {
+                }
+            }
+
+            if (DateTime.UtcNow - _lastConnectionsUtc > TimeSpan.FromMilliseconds(900))
+            {
+                _lastConnectionsUtc = DateTime.UtcNow;
+                try
+                {
+                    using var connections = await GetControllerJsonAsync("/connections");
+                    BuildConnections(connections.RootElement);
+                }
+                catch
+                {
+                }
+            }
+
+            _error = "";
+        }
+        catch (Exception ex)
+        {
+            _status = "error";
+            _error = "控制器通信失败：" + ex.Message;
+        }
+    }
+
+    private void BuildGroups(JsonElement payload)
+    {
+        // Mihomo 1.19.36 起 /proxies 返回 {"proxies": {...}}；旧版本直接返回代理映射。两者都兼容。
+        var root = payload;
+        if (payload.ValueKind == JsonValueKind.Object &&
+            payload.TryGetProperty("proxies", out var wrapped) &&
+            wrapped.ValueKind == JsonValueKind.Object)
+        {
+            root = wrapped;
+        }
+
+        var groups = new List<GroupState>();
+        GroupState? global = null;
+
+        foreach (var property in root.EnumerateObject())
+        {
+            var value = property.Value;
+            if (value.ValueKind != JsonValueKind.Object || !value.TryGetProperty("all", out var all) || all.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            var group = new GroupState
+            {
+                Name = property.Name,
+                Type = GetString(value, "type", "Group"),
+                Now = GetString(value, "now", ""),
+                Selectable = string.Equals(GetString(value, "type", "Group"), "Selector", StringComparison.OrdinalIgnoreCase)
+            };
+
+            foreach (var memberEl in all.EnumerateArray())
+            {
+                var memberName = memberEl.GetString() ?? "";
+                if (memberName.Length == 0)
+                {
+                    continue;
+                }
+
+                var member = new MemberState { Name = memberName, Type = "Proxy", Alive = true };
+                if (root.TryGetProperty(memberName, out var info) && info.ValueKind == JsonValueKind.Object)
+                {
+                    member.Type = GetString(info, "type", "Proxy");
+                    if (info.TryGetProperty("alive", out var aliveEl) && (aliveEl.ValueKind == JsonValueKind.True || aliveEl.ValueKind == JsonValueKind.False))
+                    {
+                        member.Alive = aliveEl.GetBoolean();
+                    }
+
+                    member.Latency = GetLatency(info);
+                }
+
+                if (_latencies.TryGetValue(memberName, out var measured))
+                {
+                    member.Latency = measured;
+                }
+
+                group.Members.Add(member);
+            }
+
+            if (string.Equals(group.Name, "GLOBAL", StringComparison.OrdinalIgnoreCase))
+            {
+                global = group;
+            }
+            else
+            {
+                groups.Add(group);
+            }
+        }
+
+        if (global != null)
+        {
+            groups.Add(global);
+        }
+
+        _groups = groups;
+
+        var chosen = _settings.SelectedGroup;
+        if (!_groups.Any(g => g.Name == chosen))
+        {
+            if (string.Equals(_settings.Mode, "global", StringComparison.OrdinalIgnoreCase) &&
+                _groups.Any(g => g.Name == "GLOBAL"))
+            {
+                chosen = "GLOBAL";
+            }
+            else
+            {
+                chosen = _groups.FirstOrDefault(g => !string.Equals(g.Name, "GLOBAL", StringComparison.OrdinalIgnoreCase))?.Name
+                    ?? _groups.FirstOrDefault()?.Name
+                    ?? "";
+            }
+
+            if (_settings.SelectedGroup != chosen)
+            {
+                _settings.SelectedGroup = chosen;
+                SaveSettings();
+            }
+        }
+
+        _selectedGroup = chosen;
+    }
+
+    private static int GetLatency(JsonElement proxy)
+    {
+        if (proxy.TryGetProperty("history", out var history) && history.ValueKind == JsonValueKind.Array)
+        {
+            JsonElement last = default;
+            bool any = false;
+            foreach (var h in history.EnumerateArray())
+            {
+                last = h;
+                any = true;
+            }
+
+            if (any && last.ValueKind == JsonValueKind.Object && last.TryGetProperty("delay", out var delay) && delay.TryGetInt32(out var d))
+            {
+                return d;
+            }
+        }
+
+        return -1;
+    }
+
+    private void BuildRules(JsonElement root)
+    {
+        if (!root.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        var list = new List<RuleState>();
+        int total = 0;
+        foreach (var item in rules.EnumerateArray())
+        {
+            total++;
+            if (list.Count >= 500)
+            {
+                continue;
+            }
+
+            var type = GetString(item, "type", "");
+            var payload = GetString(item, "payload", "");
+            var proxy = GetString(item, "proxy", "");
+            list.Add(new RuleState { Type = type, Payload = payload, Proxy = proxy });
+        }
+
+        _rules = list;
+        _ruleCount = total;
+    }
+
+    private void BuildConnections(JsonElement root)
+    {
+        _uploadTotal = root.TryGetProperty("uploadTotal", out var up) && up.TryGetInt64(out var u) ? u : 0;
+        _downloadTotal = root.TryGetProperty("downloadTotal", out var down) && down.TryGetInt64(out var d) ? d : 0;
+        if (!root.TryGetProperty("connections", out var conns) || conns.ValueKind != JsonValueKind.Array)
+        {
+            _connections = new List<ConnectionState>();
+            _connectionCount = 0;
+            return;
+        }
+
+        var list = new List<ConnectionState>();
+        int total = 0;
+        foreach (var c in conns.EnumerateArray())
+        {
+            total++;
+            if (list.Count >= 150)
+            {
+                continue;
+            }
+
+            var metadata = c.TryGetProperty("metadata", out var md) && md.ValueKind == JsonValueKind.Object ? md : default;
+            var host = metadata.ValueKind == JsonValueKind.Object ? GetString(metadata, "host", "") : "";
+            if (string.IsNullOrEmpty(host) && metadata.ValueKind == JsonValueKind.Object)
+            {
+                var ip = GetString(metadata, "destinationIP", "");
+                var port = GetString(metadata, "destinationPort", "");
+                host = ip.Length > 0 ? ip + (port.Length > 0 ? ":" + port : "") : "";
+            }
+
+            if (string.IsNullOrEmpty(host))
+            {
+                host = "未知目标";
+            }
+
+            var network = metadata.ValueKind == JsonValueKind.Object ? GetString(metadata, "network", "") : "";
+            var type = metadata.ValueKind == JsonValueKind.Object ? GetString(metadata, "type", "") : "";
+            var rule = GetString(c, "rule", "");
+            var rulePayload = GetString(c, "rulePayload", "");
+            var chains = new List<string>();
+            if (c.TryGetProperty("chains", out var chainEl) && chainEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in chainEl.EnumerateArray())
+                {
+                    var s = item.GetString();
+                    if (!string.IsNullOrEmpty(s)) chains.Add(s);
+                }
+            }
+
+            var chainText = string.Join(" ← ", chains);
+            var subtitle = $"{network.ToUpperInvariant()} · {type}";
+            if (rule.Length > 0) subtitle += $" · {rule}" + (rulePayload.Length > 0 ? " " + rulePayload : "");
+            if (chainText.Length > 0) subtitle += $" · {chainText}";
+
+            long cu = c.TryGetProperty("upload", out var ce) && ce.TryGetInt64(out var cuv) ? cuv : 0;
+            long cd = c.TryGetProperty("download", out var de) && de.TryGetInt64(out var cdv) ? cdv : 0;
+
+            list.Add(new ConnectionState
+            {
+                Name = host,
+                Subtitle = subtitle,
+                Detail = $"↑ {FormatBytes(cu)}  ↓ {FormatBytes(cd)}",
+                Chain = chainText
+            });
+        }
+
+        _connections = list;
+        _connectionCount = total;
+    }
+
+    // ---------------------------------------------------------------------
+    // 命令处理
+    // ---------------------------------------------------------------------
+
+    private async Task ProcessCommandsAsync()
+    {
+        IEnumerable<string> files;
+        try
+        {
+            files = Directory.EnumerateFiles(_stateDir, "cmd-*.json").OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        catch
+        {
+            return;
+        }
+
+        foreach (var file in files)
+        {
+            if (!File.Exists(file)) continue;
+            string text;
+            try
+            {
+                text = File.ReadAllText(file);
+            }
+            catch
+            {
+                continue;
+            }
+
+            try { File.Delete(file); } catch { }
+
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement.Clone();
+                var type = GetString(root, "type", "");
+                if (type.Length == 0)
+                {
+                    continue;
+                }
+
+                await HandleCommandAsync(type, root);
+            }
+            catch (Exception ex)
+            {
+                Log("error", $"处理界面命令失败：{ex.Message}");
+            }
+        }
+    }
+
+    private async Task HandleCommandAsync(string type, JsonElement root)
+    {
+        switch (type)
+        {
+            case "refresh":
+                break;
+
+            case "clear_logs":
+                lock (_logsLock)
+                {
+                    _logs.Clear();
+                }
+                break;
+
+            case "set_mode":
+                await HandleSetModeAsync(GetString(root, "mode", "rule"));
+                break;
+
+            case "set_system_proxy":
+                HandleSetSystemProxy(GetBool(root, "enabled", false));
+                break;
+
+            case "select_group":
+                HandleSelectGroup(GetString(root, "group", ""));
+                break;
+
+            case "select_proxy":
+                await HandleSelectProxyAsync(GetString(root, "group", ""), GetString(root, "proxy", ""));
+                break;
+
+            case "test_group":
+                await HandleTestGroupAsync(GetString(root, "group", ""));
+                break;
+
+            case "close_all_connections":
+                await HandleCloseAllConnectionsAsync();
+                break;
+
+            case "apply_settings":
+                HandleApplySettings(root);
+                break;
+
+            case "restart_core":
+                RequestRestart("界面请求重启 Mihomo 内核。");
+                break;
+
+            case "import_profile_url":
+                await HandleImportProfileUrlAsync(GetString(root, "name", ""), GetString(root, "url", ""));
+                break;
+
+            case "import_profile_local":
+                HandleImportProfileLocal(GetString(root, "name", ""), GetString(root, "file", ""));
+                break;
+
+            case "update_profile":
+                await HandleUpdateProfileAsync(GetString(root, "id", ""));
+                break;
+
+            case "select_profile":
+                HandleSelectProfile(GetString(root, "id", ""));
+                break;
+
+            case "delete_profile":
+                HandleDeleteProfile(GetString(root, "id", ""));
+                break;
+
+            default:
+                Log("warning", "未知界面命令：" + type);
+                break;
+        }
+    }
+
+    private async Task HandleSetModeAsync(string rawMode)
+    {
+        var mode = NormalizeMode(rawMode);
+        if (!ValidModes.Contains(mode))
+        {
+            Log("warning", "无效的代理模式：" + rawMode);
+            return;
+        }
+
+        _settings.Mode = mode;
+        if (mode == "global" && _groups.Any(g => g.Name == "GLOBAL"))
+        {
+            _settings.SelectedGroup = "GLOBAL";
+            _selectedGroup = "GLOBAL";
+        }
+        else if (mode != "global" && string.Equals(_settings.SelectedGroup, "GLOBAL", StringComparison.OrdinalIgnoreCase))
+        {
+            var next = _groups.FirstOrDefault(g => !string.Equals(g.Name, "GLOBAL", StringComparison.OrdinalIgnoreCase))?.Name ?? "";
+            _settings.SelectedGroup = next;
+            _selectedGroup = next;
+        }
+        SaveSettings();
+
+        bool ok = _core != null && !_core.HasExited && await PatchModeAsync(mode);
+        Log(ok ? "info" : "warning", ok
+            ? $"代理模式已切换为 {DisplayMode(mode)}。"
+            : $"代理模式已记录为 {DisplayMode(mode)}，但内核当前未响应。");
+    }
+
+    private void HandleSetSystemProxy(bool enabled)
+    {
+        try
+        {
+            if (enabled)
+            {
+                if (_core == null || _core.HasExited || _status != "running")
+                {
+                    _settings.SystemProxyEnabled = false;
+                    SaveSettings();
+                    Log("error", "内核尚未就绪，系统代理保持关闭。");
+                    return;
+                }
+
+                _sysProxy.Enable(_settings.MixedPort, _settings.SystemProxyBypass);
+                _settings.SystemProxyEnabled = true;
+                SaveSettings();
+            }
+            else
+            {
+                _sysProxy.Disable();
+                _settings.SystemProxyEnabled = false;
+                SaveSettings();
+            }
+        }
+        catch (Exception ex)
+        {
+            _settings.SystemProxyEnabled = false;
+            SaveSettings();
+            Log("error", "切换系统代理失败：" + ex.Message);
+        }
+    }
+
+    private void HandleSelectGroup(string group)
+    {
+        if (_groups.Any(g => string.Equals(g.Name, group, StringComparison.Ordinal)))
+        {
+            _settings.SelectedGroup = group;
+            _selectedGroup = group;
+            SaveSettings();
+        }
+    }
+
+    private async Task HandleSelectProxyAsync(string group, string proxy)
+    {
+        var groupState = _groups.FirstOrDefault(g => string.Equals(g.Name, group, StringComparison.Ordinal));
+        if (groupState == null)
+        {
+            Log("warning", "找不到代理组：" + group);
+            return;
+        }
+
+        if (!groupState.Selectable)
+        {
+            Log("warning", $"代理组“{group}”（{groupState.Type}）由策略自动决定，不能手动切换。");
+            return;
+        }
+
+        if (_core == null || _core.HasExited)
+        {
+            Log("warning", "内核未运行，无法切换节点。");
+            return;
+        }
+
+        try
+        {
+            var body = JsonSerializer.Serialize(new { name = proxy });
+            bool ok = await SendControllerAsync(HttpMethod.Put, "/proxies/" + Uri.EscapeDataString(group), body);
+            if (ok)
+            {
+                _settings.SelectedGroup = group;
+                SaveSettings();
+                Log("info", $"“{group}”已切换到节点：{proxy}");
+            }
+            else
+            {
+                Log("warning", $"切换节点失败：{proxy}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("error", "切换节点失败：" + ex.Message);
+        }
+    }
+
+    private async Task HandleTestGroupAsync(string group)
+    {
+        var groupState = _groups.FirstOrDefault(g => string.Equals(g.Name, group, StringComparison.Ordinal));
+        if (groupState == null)
+        {
+            Log("warning", "找不到要测试的代理组：" + group);
+            return;
+        }
+
+        if (_core == null || _core.HasExited)
+        {
+            Log("warning", "内核未运行，无法测试延迟。");
+            return;
+        }
+
+        foreach (var member in groupState.Members)
+        {
+            _latencies[member.Name] = -1;
+        }
+
+        try
+        {
+            Log("info", $"开始测试“{group}”延迟…");
+            var path = $"/group/{Uri.EscapeDataString(group)}/delay?url={Uri.EscapeDataString(_settings.TestUrl)}&timeout=5000";
+            using var doc = await GetControllerJsonAsync(path, TimeSpan.FromSeconds(18));
+            if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (prop.Value.TryGetInt32(out var delay))
+                    {
+                        _latencies[prop.Name] = delay;
+                    }
+                }
+            }
+
+            Log("info", $"“{group}”延迟测试完成。");
+        }
+        catch (Exception ex)
+        {
+            Log("warning", $"“{group}”延迟测试未完成：{ex.Message}");
+        }
+    }
+
+    private async Task HandleCloseAllConnectionsAsync()
+    {
+        try
+        {
+            bool ok = await SendControllerAsync(HttpMethod.Delete, "/connections");
+            Log(ok ? "info" : "warning", ok ? "已请求关闭全部活动连接。" : "关闭连接失败。");
+        }
+        catch (Exception ex)
+        {
+            Log("error", "关闭连接失败：" + ex.Message);
+        }
+    }
+
+    private void HandleApplySettings(JsonElement root)
+    {
+        try
+        {
+            int mixed = GetInt(root, "mixed_port", _settings.MixedPort);
+            if (mixed < 1024 || mixed > 65535)
+            {
+                Log("error", "混合端口必须在 1024–65535 之间。");
+                return;
+            }
+
+            string logLevel = GetString(root, "log_level", _settings.LogLevel);
+            if (!ValidLogLevels.Contains(logLevel))
+            {
+                Log("error", "无效的日志级别：" + logLevel);
+                return;
+            }
+
+            string testUrl = GetString(root, "test_url", _settings.TestUrl).Trim();
+            if (!Uri.TryCreate(testUrl, UriKind.Absolute, out var testUri) ||
+                (testUri.Scheme != Uri.UriSchemeHttp && testUri.Scheme != Uri.UriSchemeHttps))
+            {
+                Log("error", "延迟测试地址必须是 http/https 绝对地址。");
+                return;
+            }
+
+            string bypass = GetString(root, "system_proxy_bypass", _settings.SystemProxyBypass).Trim();
+            if (bypass.Length > 2000)
+            {
+                Log("error", "系统代理绕过列表过长（上限 2000 字符）。");
+                return;
+            }
+
+            bool tunEnabled = GetBool(root, "tun_enabled", _settings.TunEnabled);
+            string tunStack = GetString(root, "tun_stack", _settings.TunStack);
+            if (tunStack != "gvisor" && tunStack != "system" && tunStack != "mixed")
+            {
+                Log("error", "无效的 TUN 协议栈：" + tunStack + "（可选 gvisor / system / mixed）。");
+                return;
+            }
+
+            _settings.MixedPort = mixed;
+            _settings.LogLevel = logLevel;
+            _settings.TestUrl = testUrl;
+            _settings.AllowLan = GetBool(root, "allow_lan", _settings.AllowLan);
+            _settings.Ipv6 = GetBool(root, "ipv6", _settings.Ipv6);
+            _settings.UnifiedDelay = GetBool(root, "unified_delay", _settings.UnifiedDelay);
+            _settings.SystemProxyBypass = bypass.Length > 0 ? bypass : _settings.SystemProxyBypass;
+            _settings.TunEnabled = tunEnabled;
+            _settings.TunStack = tunStack;
+            SaveSettings();
+
+            if (_settings.SystemProxyEnabled)
+            {
+                try { _sysProxy.Enable(_settings.MixedPort, _settings.SystemProxyBypass); }
+                catch (Exception ex) { Log("error", "同步系统代理设置失败：" + ex.Message); }
+            }
+
+            // 启用 TUN 需要管理员权限：保存设置后移交（并退出）给提升后的自身。
+            if (_settings.TunEnabled && !_isElevated)
+            {
+                if (TryElevateForTun())
+                {
+                    _exitRequested = true;
+                    return;
+                }
+                // 提权失败：TryElevateForTun 已把 TunEnabled 回退为 false，继续以标准模式重启内核。
+            }
+
+            Log("info", _settings.TunEnabled
+                ? $"设置已保存，TUN 已启用（栈：{_settings.TunStack}），正在重启内核以生效。"
+                : "设置已保存，正在重启内核以生效。");
+            RequestRestart("应用新设置。");
+        }
+        catch (Exception ex)
+        {
+            Log("error", "应用设置失败：" + ex.Message);
+        }
+    }
+
+    private async Task HandleImportProfileUrlAsync(string name, string url)
+    {
+        try
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                Log("error", "订阅链接必须是 http/https 绝对地址。");
+                return;
+            }
+
+            Log("info", $"开始从 {uri.Host} 下载订阅…");
+            string yaml = await DownloadProfileAsync(url);
+            if (!MihomoConfigBuilder.TryValidateProfile(yaml, out var error))
+            {
+                Log("error", "订阅导入失败：" + error);
+                return;
+            }
+
+            var id = NewId();
+            var profile = new ProfileInfo
+            {
+                Id = id,
+                Name = BuildProfileName(name, uri.Host),
+                Type = "remote",
+                Url = url,
+                File = id + ".yaml",
+                UpdatedUtc = DateTime.UtcNow.ToString("O"),
+                Size = Encoding.UTF8.GetByteCount(yaml)
+            };
+            AtomicWrite(Path.Combine(_profilesDir, profile.File), yaml);
+            _profiles.Items.Add(profile);
+            _profiles.ActiveId = id;
+            SaveProfiles();
+            Log("info", $"订阅“{profile.Name}”已导入并设为当前配置。");
+            RequestRestart("切换到新导入的订阅。");
+        }
+        catch (Exception ex)
+        {
+            Log("error", "导入订阅失败：" + ex.Message);
+        }
+    }
+
+    private void HandleImportProfileLocal(string name, string file)
+    {
+        try
+        {
+            var fileName = Path.GetFileName(file);
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                Log("error", "本地配置文件名无效。");
+                return;
+            }
+
+            var path = Path.Combine(_incomingDir, fileName);
+            if (!File.Exists(path))
+            {
+                Log("error", "找不到待导入的本地配置文件。");
+                return;
+            }
+
+            string yaml = File.ReadAllText(path);
+            if (!MihomoConfigBuilder.TryValidateProfile(yaml, out var error))
+            {
+                Log("error", "本地配置导入失败：" + error);
+                return;
+            }
+
+            var id = NewId();
+            var profile = new ProfileInfo
+            {
+                Id = id,
+                Name = BuildProfileName(name, Path.GetFileNameWithoutExtension(fileName)),
+                Type = "local",
+                Url = "",
+                File = id + ".yaml",
+                UpdatedUtc = DateTime.UtcNow.ToString("O"),
+                Size = Encoding.UTF8.GetByteCount(yaml)
+            };
+            AtomicWrite(Path.Combine(_profilesDir, profile.File), yaml);
+            _profiles.Items.Add(profile);
+            _profiles.ActiveId = id;
+            SaveProfiles();
+            try { File.Delete(path); } catch { }
+            Log("info", $"本地配置“{profile.Name}”已导入并设为当前配置。");
+            RequestRestart("切换到新导入的本地配置。");
+        }
+        catch (Exception ex)
+        {
+            Log("error", "导入本地配置失败：" + ex.Message);
+        }
+    }
+
+    private async Task HandleUpdateProfileAsync(string id)
+    {
+        var profile = _profiles.Items.FirstOrDefault(p => p.Id == id);
+        if (profile == null)
+        {
+            Log("warning", "找不到要更新的配置档案。");
+            return;
+        }
+
+        if (profile.Type != "remote")
+        {
+            Log("info", "本地配置没有远程订阅地址，无需更新。");
+            return;
+        }
+
+        try
+        {
+            var uri = new Uri(profile.Url);
+            Log("info", $"开始更新订阅“{profile.Name}”（{uri.Host}）…");
+            string yaml = await DownloadProfileAsync(profile.Url);
+            if (!MihomoConfigBuilder.TryValidateProfile(yaml, out var error))
+            {
+                Log("error", "订阅更新失败：" + error);
+                return;
+            }
+
+            AtomicWrite(Path.Combine(_profilesDir, profile.File), yaml);
+            profile.UpdatedUtc = DateTime.UtcNow.ToString("O");
+            profile.Size = Encoding.UTF8.GetByteCount(yaml);
+            SaveProfiles();
+            Log("info", $"订阅“{profile.Name}”已更新。");
+            if (_profiles.ActiveId == profile.Id)
+            {
+                RequestRestart("重新加载更新后的订阅。");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("error", "更新订阅失败：" + ex.Message);
+        }
+    }
+
+    private void HandleSelectProfile(string id)
+    {
+        var profile = _profiles.Items.FirstOrDefault(p => p.Id == id);
+        if (profile == null)
+        {
+            Log("warning", "找不到要切换的配置档案。");
+            return;
+        }
+
+        _profiles.ActiveId = id;
+        SaveProfiles();
+        Log("info", $"当前配置已切换为“{profile.Name}”。");
+        RequestRestart("切换配置档案。");
+    }
+
+    private void HandleDeleteProfile(string id)
+    {
+        var profile = _profiles.Items.FirstOrDefault(p => p.Id == id);
+        if (profile == null)
+        {
+            return;
+        }
+
+        _profiles.Items.Remove(profile);
+        try { File.Delete(Path.Combine(_profilesDir, Path.GetFileName(profile.File))); } catch { }
+        if (_profiles.ActiveId == id)
+        {
+            _profiles.ActiveId = _profiles.Items.FirstOrDefault()?.Id ?? "";
+            RequestRestart("删除当前配置后切换配置。");
+        }
+        SaveProfiles();
+        Log("info", $"配置档案“{profile.Name}”已删除。");
+    }
+
+    private void RequestRestart(string reason)
+    {
+        Log("info", "重启内核：" + reason);
+        _restartRequested = true;
+        _nextRestartUtc = DateTime.MinValue;
+    }
+
+    // ---------------------------------------------------------------------
+    // 状态快照
+    // ---------------------------------------------------------------------
+
+    private void WriteState()
+    {
+        try
+        {
+            var logSnapshot = SnapshotLogs()
+                .Select(l => new { time = l.Time, level = l.Level, message = l.Message })
+                .ToList();
+            var profiles = _profiles.Items.Select(p => new
+            {
+                id = p.Id,
+                name = p.Name,
+                type = p.Type,
+                host = TryGetHost(p.Url),
+                updated = p.UpdatedUtc,
+                size = p.Size,
+                selected = p.Id == _profiles.ActiveId
+            }).ToList();
+
+            var groups = _groups.Select(g => new
+            {
+                name = g.Name,
+                type = g.Type,
+                now = g.Now,
+                selectable = g.Selectable,
+                members = g.Members.Select(m => new
+                {
+                    name = m.Name,
+                    type = m.Type,
+                    latency = m.Latency,
+                    alive = m.Alive,
+                    current = string.Equals(m.Name, g.Now, StringComparison.Ordinal)
+                }).ToList()
+            }).ToList();
+
+            var rules = _rules.Select(r => new { type = r.Type, payload = r.Payload, proxy = r.Proxy }).ToList();
+            var connections = _connections.Select(c => new { name = c.Name, subtitle = c.Subtitle, detail = c.Detail, chain = c.Chain }).ToList();
+
+            var state = new
+            {
+                revision = ++_revision,
+                timestamp = DateTime.Now.ToString("HH:mm:ss"),
+                server_time = DateTime.UtcNow.ToString("O"),
+                backend = new
+                {
+                    status = _status,
+                    error = _error,
+                    core_version = _coreVersion,
+                    pid = _core != null && !_core.HasExited ? _core.Id : 0,
+                    controller = $"127.0.0.1:{_settings.ControllerPort}",
+                    mixed_port = _settings.MixedPort,
+                    uptime_seconds = (int)Math.Max(0, (DateTime.UtcNow - _startedUtc).TotalSeconds),
+                    elevated = _isElevated
+                },
+                mode = _settings.Mode,
+                system_proxy_enabled = _settings.SystemProxyEnabled,
+                settings = new
+                {
+                    mixed_port = _settings.MixedPort,
+                    controller_port = _settings.ControllerPort,
+                    allow_lan = _settings.AllowLan,
+                    log_level = _settings.LogLevel,
+                    ipv6 = _settings.Ipv6,
+                    unified_delay = _settings.UnifiedDelay,
+                    test_url = _settings.TestUrl,
+                    system_proxy_bypass = _settings.SystemProxyBypass,
+                    tun_enabled = _settings.TunEnabled,
+                    tun_stack = _settings.TunStack
+                },
+                active_profile_id = _profiles.ActiveId,
+                profiles,
+                groups,
+                selected_group = _selectedGroup,
+                rules,
+                rule_count = _ruleCount,
+                connections,
+                connection_count = _connectionCount,
+                upload_total = _uploadTotal,
+                download_total = _downloadTotal,
+                logs = logSnapshot
+            };
+
+            AtomicWrite(_statePath, JsonSerializer.Serialize(state, CompactJsonOptions));
+        }
+        catch (Exception ex)
+        {
+            Log("error", "写入状态快照失败：" + ex.Message);
+        }
+    }
+
+    private List<LogLine> SnapshotLogs()
+    {
+        lock (_logsLock)
+        {
+            return _logs.Select(l => new LogLine { Time = l.Time, Level = l.Level, Message = l.Message }).ToList();
+        }
+    }
+
+    private void Log(string level, string message)
+    {
+        if (string.IsNullOrWhiteSpace(message)) return;
+        var normalized = (level ?? "info").ToLowerInvariant();
+        if (normalized == "fatal") normalized = "error";
+        if (normalized == "warn") normalized = "warning";
+        if (normalized == "trace") normalized = "debug";
+        if (!ValidLogLevels.Contains(normalized)) normalized = "info";
+        if (normalized == "silent") return;
+
+        var now = DateTime.Now;
+        var line = new LogLine
+        {
+            Time = now.ToString("HH:mm:ss"),
+            Level = normalized,
+            Message = message.Replace("\r", " ").Replace("\n", " ")
+        };
+
+        lock (_logsLock)
+        {
+            _logs.Add(line);
+            if (_logs.Count > 300)
+            {
+                _logs.RemoveRange(0, _logs.Count - 300);
+            }
+        }
+
+        try
+        {
+            File.AppendAllText(_backendLogPath, $"[{now:yyyy-MM-dd HH:mm:ss}] [{normalized}] {line.Message}{Environment.NewLine}");
+        }
+        catch
+        {
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 工具函数
+    // ---------------------------------------------------------------------
+
+    private static string NormalizeMode(string? raw)
+    {
+        var mode = (raw ?? "rule").Trim().ToLowerInvariant();
+        return ValidModes.Contains(mode) ? mode : "rule";
+    }
+
+    private static string DisplayMode(string mode)
+    {
+        return mode switch
+        {
+            "global" => "Global",
+            "direct" => "Direct",
+            _ => "Rule"
+        };
+    }
+
+    private static string GetString(JsonElement obj, string name, string fallback)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var el))
+        {
+            if (el.ValueKind == JsonValueKind.String) return el.GetString() ?? fallback;
+            if (el.ValueKind == JsonValueKind.Number) return el.GetRawText();
+            if (el.ValueKind == JsonValueKind.True) return "true";
+            if (el.ValueKind == JsonValueKind.False) return "false";
+        }
+
+        return fallback;
+    }
+
+    private static bool GetBool(JsonElement obj, string name, bool fallback)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var el))
+        {
+            if (el.ValueKind == JsonValueKind.True) return true;
+            if (el.ValueKind == JsonValueKind.False) return false;
+            if (el.ValueKind == JsonValueKind.String && bool.TryParse(el.GetString(), out var parsed)) return parsed;
+        }
+
+        return fallback;
+    }
+
+    private static int GetInt(JsonElement obj, string name, int fallback)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var el))
+        {
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var value)) return value;
+            if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return parsed;
+        }
+
+        return fallback;
+    }
+
+    private static string TryGetHost(string url)
+    {
+        try
+        {
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private static string BuildProfileName(string requested, string fallback)
+    {
+        var name = string.IsNullOrWhiteSpace(requested) ? fallback : requested.Trim();
+        if (string.IsNullOrWhiteSpace(name)) name = "未命名配置";
+        return name.Length > 60 ? name[..60] : name;
+    }
+
+    private static string NewId() => Guid.NewGuid().ToString("N")[..12];
+
+    private static string GenerateSecret()
+    {
+        return Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes < 1024) return bytes + " B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return kb.ToString("0.0", CultureInfo.InvariantCulture) + " KB";
+        double mb = kb / 1024.0;
+        if (mb < 1024) return mb.ToString("0.00", CultureInfo.InvariantCulture) + " MB";
+        return (mb / 1024.0).ToString("0.00", CultureInfo.InvariantCulture) + " GB";
+    }
+
+    private static void AtomicWrite(string path, string content)
+    {
+        var tmp = path + ".tmp." + Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
+        File.WriteAllText(tmp, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        for (int attempt = 0; attempt < 8; attempt++)
+        {
+            try
+            {
+                File.Move(tmp, path, overwrite: true);
+                return;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (attempt == 7)
+                {
+                    // 目标文件短暂被读者占用时，退化为直接覆盖写入。
+                    try { File.WriteAllText(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)); } catch { }
+                    try { File.Delete(tmp); } catch { }
+                    return;
+                }
+
+                Thread.Sleep(30);
+            }
+        }
+    }
+}

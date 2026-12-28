@@ -1,0 +1,230 @@
+# ClashUwpUI — Windows 10 原生 UWP 前端 + Mihomo 内核
+
+面向 Windows 10 的代理管理器：界面是原生 XAML + C# 的 UWP 应用（Segoe MDL2 Assets、Early Fluent Design 的 HostBackdrop Acrylic / Reveal / 4px 网格），内核是随包分发的官方 [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo)（本包为 v1.19.36，x64）。没有自建代理协议或假节点，代理、规则分流、延迟测试、订阅配置全部由真实 Mihomo 内核执行；功能参考本机 Clash Verge Rev 的订阅/节点/模式/连接/规则/日志/系统代理用法。
+
+仓库：<https://github.com/liqirui1145/clashuwpui>
+
+- 真实订阅导入：远程 URL 下载 + YAML 校验，或本地 Clash / Mihomo YAML 文件；支持更新、启用、删除。
+- 节点管理：按策略组列出成员（含嵌套组），点击切换；对当前组做整体延迟测试。
+- 模式：Rule / Global / Direct 实时经外部控制器下发。
+- 系统代理：写入当前用户 WinINET（Internet Settings），首次开启前备份，关闭或退出时恢复。
+- 连接与规则：实时活动连接、关闭全部连接；规则列表、运行日志。
+- 设置：混合端口、日志级别、延迟测试地址、允许局域网、IPv6、统一延迟、系统代理绕过列表，保存并重启内核生效。
+- TUN 模式：由 Mihomo 创建虚拟网卡接管整机 TCP / UDP 流量，内置 wintun.dll 0.14.1；可选 gVisor / system / mixed 协议栈；启用时请求管理员权限（UAC）。
+
+## 交付物与目录
+
+| 路径 | 说明 |
+| --- | --- |
+| `dist/ClashUwpUI_1.1.2.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、`Backend\ClashUwpUI.Backend.exe`、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
+| `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
+| `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
+| `src/ClashUwpUI/` | UWP 工程源码 |
+| `backend/ClashUwpUI.Backend/` | Win32 后台宿主源码（.NET 10、YamlDotNet），负责加载配置、托管 mihomo、订阅下载、系统代理、文件桥接 |
+| `backend/payload/` | 官方 `mihomo.exe`、`wintun.dll`（wintun 0.14.1 amd64）、`wintun.LICENSE.txt` 与 `geodata\`（Country.mmdb、geoip.dat、geosite.dat） |
+| `tools/build.ps1` | 离线工具链下的 UWP Release 构建脚本 |
+
+## 一键安装 / 启动
+
+右键 PowerShell 运行：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
+```
+
+脚本会请求一次管理员权限，把 `dist/ClashUwpUI-Dev.cer` 导入本机“受信任人”存储，安装 `Dependencies\x64` 里的框架包（系统已有更高版本时跳过），再注册 `.appxbundle` 并启动应用。
+
+- 检测到已安装的同一应用时先尝试原位更新；**同版本号不同内容**会被系统拒绝（0x80073CFB），此时回退为卸载重装，卸载会清掉 `LocalState`（已导入的订阅配置、设置、节点选择）。想保留数据请先把清单 `Identity.Version` 提升到更高版本号再构建（原位更新），或先自行备份 `LocalState\Backend`。`Remove-AppxPackage -PreserveApplicationData` 只对以部署模式（松散文件）安装的包有效，对已安装的 appxbundle 会报 0x80073CFA，因此脚本不使用它。
+- `dist/ClashUwpUI.exe` 是 .NET Native AOT 产出的原生主程序，但属于 UWP 包身份应用，必须通过包注册/安装后由系统激活；可安装资产是 `.appxbundle` + `Dependencies\x64`，不是裸 exe。
+- 开发证书为自签名本地证书，未入公共信任链；在别的机器上安装时脚本会把 `ClashUwpUI-Dev.cer` 导入该机 `LocalMachine\TrustedPeople`。
+- 启用 TUN（或应用启动时 TUN 已开启）时，后台宿主会用 `runas` 请求管理员权限（UAC 确认），获批后由管理员实例托管 mihomo；取消授权时 TUN 回落为关闭、应用继续以标准权限运行。关闭 TUN 不需要降权。
+
+## 目录与数据
+
+运行时数据全部在包数据目录：
+
+```
+%LOCALAPPDATA%\Packages\ClashUwpUI_drxdpw8qqsy8r\LocalState\Backend\
+  incoming\             UWP 暂存的本地 YAML
+  profiles\             下载/导入的 Clash YAML（按档案 ID 命名）
+  mihomo\               后台生成的 merged config.yaml（交给 mihomo -f）
+  state.json            给 UWP 的原子状态快照（不含订阅 URL/token）
+  settings.json         设置与系统代理开关
+  profiles.json         档案列表；远程档案的完整订阅 URL 存在这里，供“更新”使用
+  sysproxy_backup.json  系统代理开启期间的原 HKCU 值备份；关闭/退出时删除
+  backend.log           后台宿主与 mihomo stdout 日志（只记录主机名，不打印完整订阅 URL）
+  cmd-*.json / ui.heartbeat   文件桥接命令与界面心跳
+  elevate.attempt     非管理员实例请求管理员接管时写入的时间戳（20 秒内去重，避免重复弹 UAC）
+```
+
+订阅 URL 属于敏感信息：`state.json`、`backend.log` 和界面日志都不含 token；`profiles.json` 需要保存完整 URL 才能更新订阅，请勿把该目录或本机导入后的截图外传。卸载应用或 `Install.ps1` 回退重装会删除上述数据。
+
+## 架构
+
+```
+UWP 前端（AppContainer）
+  MainViewModel ── IClashBackend ── ClashBackendBridge
+                                      │ 写 cmd-*.json / incoming\*、读 state.json、写 ui.heartbeat
+                                      ▼
+                         %LOCALAPPDATA%\Packages\ClashUwpUI_...\LocalState\Backend\（文件桥）
+                                      ▲
+Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watchdog）
+  ├─ 订阅 HTTP 下载（直连 → 重试 → 系统代理回退）
+  ├─ YAML 校验与合并（YamlDotNet RepresentationModel）
+  ├─ 启动/重启/守护 mihomo.exe（REST 控制器带随机 secret）
+  └─ WinINET 系统代理（HKCU Internet Settings + InternetSetOption 刷新）
+                                      │
+                                      ▼
+                         mihomo.exe v1.19.36
+                           mixed 监听 127.0.0.1:17890，controller 127.0.0.1:19090
+```
+
+- **为什么用文件桥**：UWP AppContainer 访问 `localhost` 回环默认被隔离，而 FullTrustProcessLauncher 启动的 Win32 进程没有这个限制；让后台宿主去访问 mihomo 控制器，UWP 只读写自己 `LocalState` 下的文件，不依赖回环豁免，也不受 AppContainer 网络隔离影响。
+- **启动方式**：桥接调用 `FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync("watchdog")`；`watchdog` 是清单 `desktop:ParameterGroup` 里定义好的参数组（`--watchdog`），**该重载的参数是参数组 ID，不是命令行**。后台没有收到 `--state-dir` 时，从自身安装路径（`...\WindowsApps\ClashUwpUI_<ver>_x64__<publisherId>\Backend\`）推导出包 FamilyName，定位到自己的 `LocalState\Backend`。
+- **端口**：默认混合端口 17890、控制器 19090（与本机 Clash Verge 的 7897/9097 等无冲突）；被占用时后台自动改用空闲端口并保存。控制器只监听 `127.0.0.1`，secret 随机生成并保存在 `settings.json`。
+- **配置合并**：删除订阅中的 `port`、`socks-port`、`redir-port`、`tproxy-port`、`listeners`、`external-controller-tls/unix/pipe`，强制写入本应用的 `mixed-port`、`allow-lan`、`mode`、`log-level`、`ipv6`、`unified-delay`、`external-controller`、`secret`、`cors`，按设置写入 `tun.enable` / `tun.stack` / `tun.auto-route` / `tun.auto-detect-interface` / `tun.strict-route` / `tun.dns-hijack`，并设置 `profile.store-selected=true` 让节点/模式选择在重启后保留。`profile.fake-ip` 由订阅决定时按该档案实际配置保留。
+- **命令**：`refresh`、`clear_logs`、`set_mode`、`set_system_proxy`、`select_group`、`select_proxy`、`test_group`、`close_all_connections`、`apply_settings`、`restart_core`、`import_profile_url`、`import_profile_local`、`update_profile`、`select_profile`、`delete_profile`。
+- **看门狗**：`--watchdog` 模式下，UWP 每 550ms 写一次 `ui.heartbeat`；后台每轮检查心跳，超过 30 秒未更新时先看 UWP 进程（`ClashUwpUI.exe`）是否仍在：若仍在（例如应用最小化后被系统挂起导致心跳暂停）则保持内核运行；只有进程已不存在时才优雅关闭 TUN、终止 mihomo、恢复系统代理并退出。UWP 轮询发现 `state.json` 超过 3 秒未更新且不在长耗时命令的容忍期内，会自动重新拉起后台。订阅下载/更新期间状态刷新会被阻塞（最长约 30 秒/次并带重试），UWP 对这两类命令把自动重启判定推迟 100 秒；`apply_settings`（TUN 提权交接可能等待 UAC）推迟 30 秒。
+- **状态快照**：`state.json` 为原子替换写入（临时文件 + rename，失败重试并带直接覆盖兜底），UWP 读取时以 `FileShare.ReadWrite | FileShare.Delete` 打开，避免与后台替换写入冲突。字段：`backend{status,error,core_version,pid,controller,mixed_port,uptime_seconds}`、`mode`、`system_proxy_enabled`、`settings{...}`、`active_profile_id`、`profiles[]`、`selected_group`、`groups[]{name,type,now,selectable,members[]{name,type,latency,alive,current}}`、`rules[]`、`rule_count`、`connections[]`、`connection_count`、`upload_total`、`download_total`、`logs[]{time,level,message}`。
+- **系统代理**：写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` 的 `ProxyEnable`/`ProxyServer`/`ProxyOverride`，并调用 `InternetSetOption(39/37)` 通知 WinINET。首次开启把原值备份进 `sysproxy_backup.json`；关闭时写回备份并删除备份文件；后台正常退出/看门狗退出也恢复。`_http` 控制器调用不使用任何系统代理。
+- **注册表虚拟化**：打包的完全信任进程默认和 UWP 一样会把 HKCU 写入重定向到包私有 hive，外部进程看不到。清单因此声明了 `rescap:unvirtualizedResources` 能力并在 `<Properties>` 中设置 `desktop6:RegistryWriteVirtualization=disabled`（见 `Package.appxmanifest`），系统代理才真正写到当前用户真实注册表。该属性自 Windows 10 1903（18362）起支持；1709–1809 上它会被忽略，系统代理只落在包的虚拟注册表里，其他应用看不到（内核与 17890 混合端口的本地代理仍可正常使用）。
+- **TUN 模式**：
+  - 设置项 `TunEnabled` / `TunStack` 保存在 `settings.json`。开启时，非管理员后台宿主通过 `Process.Start(Verb=runas)` 重新启动自身（参数 `--state-dir <dir> --watchdog --elevated`）并退出；管理员实例等待最多 10 秒接管互斥量 `Local\ClashUwpUIBackend`。`elevate.attempt` 时间戳防止 20 秒内重复弹 UAC。
+  - 管理员实例以 `tun.enable=true`、`tun.auto-route=true`、`tun.dns-hijack=[any:53, tcp://any:53]`、`tun.device=ClashUwpUI` 启动 mihomo；wintun.dll 0.14.1（amd64）随包放在 `Backend\`，由 mihomo 通过 `LoadLibrary("wintun.dll")` 加载。
+  - DNS：TUN 开启时构建器保证 `dns.enable=true`，缺省补 `listen: 127.0.0.1:1053`、`enhanced-mode: fake-ip`、`fake-ip-range: 198.18.0.1/16`、`default-nameserver` 与 `nameserver`（订阅自带的 dns 字段保留，仅补缺与强制 enable）；基线配置内置同样的 DNS 与 fake-ip-filter。
+  - 停止/重启内核（应用关闭、`restart_core`、`apply_settings`、切换/更新订阅等）前，若当前内核启用了 TUN，先 `PATCH /configs {"tun":{"enable":false}}` 并等待 600ms 让 sing-tun 移除 Wintun 适配器、回收路由，再终止 mihomo——避免强杀留下残留适配器导致下次报 `create adapter: Cannot create a file when that file already exists`。
+  - 启动 TUN 前若检测到名为 `ClashUwpUI*` 的残留网卡（上次崩溃/强杀导致），管理员实例会用 `Remove-PnpDevice` 清理后再启动。网卡名用 `ClashUwpUI` 而不是默认的 `Meta`，避免与其他客户端（如 Clash Verge）的 TUN 冲突。
+  - 运行时 `PATCH /configs {"tun":{"enable":true}}` 在 mihomo v1.19.36 上虽返回 204 并创建网卡，但不会配置 TUN 地址/路由（实测为 APIPA 169.254），因此**启用 TUN 必须通过带 TUN 配置重启内核**；`PATCH` 仅用于优雅关闭。
+  - 状态快照新增 `backend.elevated`（是否管理员实例）、`settings.tun_enabled`、`settings.tun_stack`；界面摘要显示 TUN 状态。
+
+## 界面清单
+
+- **代理节点**：模式 ComboBox、系统代理总开关、策略组 ComboBox、测试延迟按钮、节点/策略 ListView（名称 + 类型 + 延迟状态，当前项高亮）；右侧（宽屏）内核与配置概览：内核状态、版本、TUN 状态、控制器与 PID、当前配置、策略组、当前节点、累计流量、连接数、控制器地址。
+- **模式设置**：Rule / Global / Direct 三张 `RadioButton` 卡片，显示当前模式；窄屏纵向、`>= 720` 三列横排。
+- **配置订阅**：配置名称 + 订阅链接输入、导入订阅链接、配置档案列表（名称/类型/主机/更新时间/大小/当前标记）、更新所选订阅、启用所选配置档案、删除所选配置档案、导入本地 YAML（FileOpenPicker）。导入/更新会把该档案设为当前配置并重启内核加载。
+- **连接**：累计流量卡、当前活动连接列表（目标/协议/流量/规则/链路）、关闭全部连接。
+- **规则**：当前配置的规则列表（类型/载荷/出口策略），显示前 500 条并标注总数（订阅实测 522 条）。
+- **日志**：只读、可滚动 TextBox；CommandBar 提供“复制日志”“清空日志”；最多保留最近 300 条（后端日志与 UI 操作日志合并），复制只写系统剪贴板且不覆盖真实日志。
+- **应用设置**：MDL2 设置行（标题 + 说明 + 控件）；混合端口、日志级别、延迟测试地址、允许局域网、IPv6、统一延迟、**TUN 模式开关与 TUN 协议栈 ComboBox（gVisor / system / mixed）**、系统代理绕过列表；“应用并重启内核”“重启内核”；只读内核信息卡（内核版本、控制器地址、PID、控制器端口）。设置行自身宽度不足 560 epx 时控件换行到说明下方；页面外层按 320 / 720 / 1024 断点调整边距与滚动区域。
+
+## 构建
+
+### UWP 前端
+
+环境要求：
+
+- Windows 10 1709 或更高（本机用 Windows 10 22H2 19045 验证）。
+- Release 产物使用 `.NET Native` AOT 编译；依赖 `Microsoft.NET.Native.Framework 2.2`、`Microsoft.NET.Native.Runtime 2.2`、`Microsoft.VCLibs.140.00`（随 `dist\Dependencies\x64` 提供）。
+- 本机工具链已展开在 `D:\ClashUwpUI\tools\`（无需在 C 盘安装完整 Visual Studio）：
+  - `tools\msbuild`：MSBuild 17.14、Roslyn、NuGet 资产解析目标、UWP XAML/Appx 打包目标；
+  - `tools\WindowsKits\10`：Windows 10 SDK 19041（UWP 托管组件、XAML 编译器、makeappx、signtool、cdb）；
+  - `tools\dotnetcoreuwp`：Microsoft.Net.CoreUWP 提取出的 .NETCore v5.0 引用程序集；
+  - `tools\sdk-sdks\ExtensionSDKs\Microsoft.VCLibs\14.0`：VCLibs 扩展 SDK；
+  - `tools\nuget-packages`：NuGet 缓存。
+- 首次恢复 NuGet 包需要访问 nuget.org；恢复后 `tools\build.ps1` 可离线构建。
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\tools\build.ps1
+```
+
+构建脚本只负责 UWP 部分；它假定 `src\ClashUwpUI\Backend\` 里已经放好当前版本的后台 exe 与 mihomo 载荷（仓库中已就绪）。完整 VS 环境下也可用 `ClashUwpUI.sln` 选择 `Release | x64`。
+
+项目使用 `Microsoft.NETCore.UniversalWindowsPlatform 6.2.14`，`TargetPlatformVersion=10.0.19041.0`，`TargetPlatformMinVersion=10.0.16299.0`。没有引用 `Microsoft.UI.Xaml`、Windows App SDK 或任何 WinUI 资源字典。Release 启用 `UseDotNetNativeToolchain=true`、`ProjectNProfileEnabled=true`、`RuntimeIdentifier=win10-x64`，`Properties\Default.rd.xml` 保留应用程序集全部成员。含后端载荷的 `.appxbundle` 约 65.6 MB（主要由 64 MB 的 mihomo.exe 与 70 MB 的后台单文件 exe 压缩而成）。
+
+手工构建链额外为 `FullTrustProcessLauncher` 引用了 SDK 的 `References\10.0.19041.0\Windows.ApplicationModel.FullTrustAppContract\1.0.0.0\Windows.ApplicationModel.FullTrustAppContract.winmd`（见 `ClashUwpUI.csproj` 的 `ClashWindowsSdkRoot` 与 `Reference`）。
+
+### 后台宿主（改了后端代码才需要）
+
+需要 .NET 10 SDK。在本机已配置的环境变量（临时目录、NuGet 缓存、dotnet home 都在 D 盘）下执行：
+
+```powershell
+dotnet publish D:\ClashUwpUI\backend\ClashUwpUI.Backend\ClashUwpUI.Backend.csproj `
+  -c Release -r win-x64 --self-contained true `
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+  -p:DebugType=None -p:DebugSymbols=false -o D:\ClashUwpUI\backend\publish
+
+Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src\ClashUwpUI\Backend\ -Force
+```
+
+`mihomo.exe`、`wintun.dll` 与 `geodata\` 从 `backend\payload\` 复制到 `src\ClashUwpUI\Backend\`（第三方二进制不提交进 Git，见 `.gitignore`；发布页的安装包已包含）。内核来自官方发布页 <https://github.com/MetaCubeX/mihomo/releases>（`mihomo-windows-amd64-compatible-v1.19.36.zip`）；`wintun.dll` 来自 <https://www.wintun.net/builds/wintun-0.14.1.zip> 的 `bin\amd64\wintun.dll`（附 `wintun.LICENSE.txt`）；`geodata\Country.mmdb`、`geoip.dat`、`geosite.dat` 取自本机 Clash Verge 的数据目录，供离线 Geo 规则匹配使用。改完重新运行 `tools\build.ps1` 并安装。
+
+后台源码：`Models.cs`（设置/档案/备份模型与 JSON 源生成上下文）、`SystemProxyManager.cs`、`MihomoConfigBuilder.cs`、`Program.cs`（宿主循环、命令处理、订阅、控制器客户端、状态快照）。
+
+## 平台版本与防护逻辑
+
+### 1. 最低版本依据
+
+- `NavigationView`、`AcrylicBrush`（含 `BackgroundSource="HostBackdrop"`）、`RevealBrush`、`Grid.RowSpacing`、`StackPanel.Spacing` 均在 Windows 10 1709（SDK 16299 / UniversalApiContract v5）引入。
+- 每页 `MinVersion=10.0.16299.0`；`MaxVersionTested=10.0.19041.0` 只表示最高测试版本，不抬高最低版本。
+- 没有使用 1809 才加入的 `NavigationView.PaneDisplayMode`、1803 才加入的 `IsBackButtonVisible` / `PaneTitle` / `TintLuminosityOpacity`。`NavigationView` 使用 16299 就存在的 `CompactModeThresholdWidth="720"` / `ExpandedModeThresholdWidth="1024"` 与 Auto 自适应（Minimal → Compact → Expanded，宽屏时应用 HostBackdrop 亚克力）。启动时用 `ApplicationView.TryResizeView` 请求 1024×720，最小窗口 320×320。
+- 新增的 FullTrust 后台、`rescap:runFullTrust` / `unvirtualizedResources`、`desktop:fullTrustProcess` 扩展均为打包应用既有能力；`desktop6:RegistryWriteVirtualization` 仅在 1903+ 生效（见“注册表虚拟化”）。
+
+### 2. Acrylic 回退
+
+1. `Materials.xaml` 的 Dark / Light 字典为导航背景键提供原生 `AcrylicBrush`（`BackgroundSource="HostBackdrop"`、`TintColor`、`TintOpacity`、不透明 `FallbackColor`），不含 Mica / DesktopAcrylicBackdrop。
+2. 高对比度：`HighContrast` 字典用系统窗口色 `SolidColorBrush` 覆盖同名导航背景资源。
+3. 节电模式 / 关闭透明效果：`AcrylicMaterialService` 监听 `PowerManager.EnergySaverStatusChanged`、`UISettings.AdvancedEffectsEnabledChanged`，满足条件时把导航背景键替换为当前主题的实色画刷，恢复后移除覆盖。`AdvancedEffectsEnabled` 访问前用 `ApiInformation.IsPropertyPresent/IsEventPresent` 检查。
+
+### 3. Reveal 在 Win11 自动禁用
+
+- `PlatformCapabilities` 从 `AnalyticsInfo.VersionInfo.DeviceFamilyVersion` 解码系统版本：`SupportsReveal` 仅在 Windows 10、build `16299–21999`、contract v5 存在、`RevealBrush` 类型存在且非高对比度时为真；Windows 11（`>= 22000`）禁用 Reveal。
+- `RevealBehavior.Manage` 挂在 ListViewItem 样式上：容器 `Loaded` 后查找 `RevealLayer`，Win10 保留并由 VisualState 激活 Reveal；Win11 / 高对比度 / API 缺失时折叠 `RevealLayer`，悬停实色底、选中条、焦点环仍工作。
+
+### 4. 图标、字体、主题
+
+- 显式图标全部是 `Segoe MDL2 Assets` 的 Glyph；`SymbolThemeFontFamily` 覆盖为 MDL2，使导航/命令栏原生模板符号也锁定 MDL2。
+- 正文 `Segoe UI`，按 UWP 字号层级建立 Caption 12/16、Body 14/20、BodyStrong 14/20 SemiBold、Subtitle 20/28、Title 28/36 SemiLight；Margin/Padding/Spacing 均为 4 的倍数。
+- 跟随系统 Light / Dark；`AccentColorService` 读取 `UISettings` 强调色并监听变化，用于选中条与焦点环。
+
+## 无障碍
+
+- 交互控件设置 `AutomationProperties.Name` / `HelpText`，标题设置 `HeadingLevel`。
+- ListView 容器名称与说明在 `ContainerContentChanging` 时由 `Controls\ListItemAccessibility.cs` 显式赋值（= 项名称 / 副标题），因为打包 XAML 下 `ItemContainerStyle` 里的 `{Binding}` 不生效；模板内正文标为 `Raw` 避免重复朗读。实测节点项读作“节点名 + 协议 + 延迟”，配置档案项读作“名称 + 远程订阅/主机/更新时间/大小”，连接项读作“目标 + 协议 + 规则 + 链路”。
+- 自定义 ListViewItem 模板含 2px 焦点环；原生 ToggleSwitch / ComboBox / RadioButton / TextBox / CommandBar 保留 UWP 的 Tab 与键盘行为；高对比度下全部改用系统窗口色 / 文本色。
+
+## 已验证行为（Windows 10 19045 x64）
+
+- `tools\build.ps1` 构建 Release（.NET Native AOT）成功；`Install.ps1` 安装、注册并启动。
+- UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
+- 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
+- 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。
+- 真实代理验证：经 `http://127.0.0.1:17890` 与 `socks5h://127.0.0.1:17890` 访问 gstatic（204）与 Google（302）；经代理访问 `ifconfig.me` 得到的出口 IP 与直连不同（为本机所选节点的上游出口）。节点质量由订阅方决定：部分节点/域名会超时或 TLS 握手失败。
+- 系统代理总开关：开 → 真实 `HKCU` 变为 `ProxyEnable=1`、`ProxyServer=127.0.0.1:17890`，Windows PowerShell 的 `WebClient` 默认代理解析为 `http://127.0.0.1:17890/`；关 → 恢复原 `ProxyEnable=0`、`ProxyServer=127.0.0.1:7897` 与原 `ProxyOverride`，`sysproxy_backup.json` 删除。
+- 订阅更新按钮：重新下载后大小/更新时间变化，内核重启，原先选中的节点与 Rule 模式保留。
+- 关闭全部连接：有活动 `CONNECT` 隧道时连接页显示该连接（目标/协议/规则/链路）；点击关闭后连接数归零并显示空态。
+- 日志页显示合并日志，复制到剪贴板内容一致，清空后文本框为空（随后新日志继续追加）。
+- 应用设置：关闭“统一延迟”并应用 → 状态 `unified_delay=false` 且内核 PID 变化；改回 true 再应用 → 再次重启；`重启内核` 按钮单独生效。
+- TUN 模式（1.1.0 / 1.1.1 构建实测）：设置页开启 TUN → 后台经 UAC 提权移交为管理员实例；状态 `backend.elevated=true`、`settings.tun_enabled=true`；`Meta` 网卡（旧构建默认名）198.18.0.1/30 出现，默认路由 `0.0.0.0/0 → 198.18.0.2`，系统 DNS 把 `www.google.com` 解析到 fake-ip `198.18.0.13`；不设置任何代理地直连 IPv4：Google 302、gstatic 204，连接数与流量增长。关闭 TUN → 网卡与路由消失、解析回到真实 IP、内核重启（管理员实例保留）。
+- TUN 稳定性发现：首次启用时曾出现 `Start Tun interface timeout: create adapter: Cannot create a file when that file already exists`（上一次强杀 mihomo 遗留的 Wintun 适配器），重启内核后成功；运行时 `PATCH tun.enable=true` 创建的网卡无 IP/路由（APIPA），不可用于启用。1.1.2.0 据此加入：停核前优雅关闭 TUN、网卡名改为 `ClashUwpUI`、启动前清理同名残留适配器。1.1.2.0 的管理员路径在无人值守时无法自动批准 UAC，未做第二轮人工实测。
+- 关窗口后约 30 秒，后台宿主检测到界面心跳超时且 `ClashUwpUI.exe` 进程已不存在，写入日志并终止 mihomo，系统代理保持关闭、无残留进程；应用最小化被系统挂起时 UWP 进程仍在，后台保持内核运行（TUN 不会因最小化中断）。
+- 窗口宽度约 342 / 754 / 1266 物理像素三档下：导航 Minimal / Compact / Expanded 正常，节点、模式、订阅、连接、规则、日志、设置七页可用，无横向溢出；窄屏设置行控件堆叠到说明下方，宽屏回到右侧。
+
+## 已知边界
+
+- **TUN 需要管理员权限**：启用 TUN（以及应用启动时 TUN 已开启）会弹出 UAC，由管理员实例托管内核；取消授权则 TUN 回落为关闭、应用以标准权限继续运行。关闭 TUN 不会降权。未实现自定义服务或计划任务来免 UAC 启动。
+- **系统代理与 TUN**：系统代理（WinINET）与 TUN 可同时开启；TUN 网卡名 `ClashUwpUI`，避免与其他客户端默认的 `Meta` 冲突；同时运行其他 TUN 客户端仍可能有路由冲突。TUN 开启期间由 mihomo 的 `auto-route` 接管默认路由（实测 IPv4 默认路由指向 198.18.0.2 并下发 fake-ip DNS）。
+- **系统代理真实注册表写入需要 Windows 10 1903+**（`unvirtualizedResources` + `RegistryWriteVirtualization=disabled`）。在 1709–1809 上界面与内核仍工作，但系统代理写入会被包虚拟化，其他应用看不到；请使用 1903+ 或改用其他代理接管方式。
+- **订阅回退**：直连下载失败会重试一次，再回退使用本机系统代理。本机系统代理若正指向本应用自己的 17890，可能形成经 mihomo 上游的绕行；控制器请求不走系统代理。
+- 规则只展示前 500 条（总数仍在摘要中显示）；活动连接最多列出前 150 条；日志保留最近 300 条。
+- 不支持开机自动启动、托盘常驻、规则编辑、配置文件合并 UI、节点延迟排序/测速并发控制、订阅自动定时更新、无 UI 本地订阅备注编辑；改端口/网络设置需手动“应用并重启内核”。
+- 第三方许可：mihomo 遵循其上游 GPL-3.0 许可；Wintun 预编译二进制按 WireGuard LLC 的 Prebuilt Binaries License 随包分发（包内 `Backend\wintun.LICENSE.txt`）。
+- 仅 x64；产物为开发签名，未上架 Microsoft Store；受限能力 `unvirtualizedResources` 仅在侧载/自签场景直接可用，上架商店需要额外说明理由。
+- 本地 YAML 导入通过系统文件选择器完成；后端 `import_profile_local` 与暂存文件流程已实现并独立测试，选择器交互未做自动化 UI 测试。
+
+## 官方文档对照
+
+1. UWP 主设计文档 — <https://learn.microsoft.com/en-us/windows/uwp/>
+2. Early Fluent Design 五大支柱 — <https://learn.microsoft.com/en-us/windows/uwp/design/fluent-design-system/>
+3. UWP AcrylicBrush — <https://learn.microsoft.com/en-us/windows/apps/design/style/acrylic>
+4. Reveal — <https://learn.microsoft.com/en-us/windows/uwp/design/style/reveal>
+5. Segoe MDL2 Assets — <https://learn.microsoft.com/en-us/windows/apps/design/style/segoe-ui-symbol-font>
+6. UWP Typography — <https://learn.microsoft.com/en-us/windows/apps/design/typography/>
+7. 响应式布局 — <https://learn.microsoft.com/en-us/windows/apps/design/layout/>
+8. NavigationView — <https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/navigationview>
+9. CommandBar — <https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/command-bar>
+10. FullTrustProcessLauncher 与 `desktop:ParameterGroup` — <https://learn.microsoft.com/en-us/uwp/api/windows.applicationmodel.fulltrustprocesslauncher>
+11. MSIX 灵活虚拟化（`unvirtualizedResources`、`RegistryWriteVirtualization`） — <https://learn.microsoft.com/en-us/windows/msix/desktop/flexible-virtualization>
+12. Mihomo 文档与发布 — <https://github.com/MetaCubeX/mihomo>、<https://wiki.metacubex.one/>
+13. Clash Verge Rev（功能参考） — <https://github.com/Clash-Verge-rev/clash-verge-rev>
+14. Wintun（虚拟网卡驱动） — <https://www.wintun.net/>
