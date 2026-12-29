@@ -227,18 +227,29 @@ internal static class MihomoConfigBuilder
     private static void EnsureDnsForTun(YamlMappingNode root, AppSettings settings)
     {
         var dns = Find(root, "dns") as YamlMappingNode ?? new YamlMappingNode();
+
+        // TUN 模式下 DNS 必须可靠：订阅里常见的 fallback（DoH/DoT 上游）在
+        // respect-rules: true 时会被规则路由进代理节点，节点慢或故障时这些查询会
+        // 被取消/超时，既刷爆日志，也可能拖垮经过 TUN 的连接。这里统一接管 DNS
+        // 关键字段：解析全部走直连的国内可靠上游，不再依赖会绕进代理的 fallback；
+        // 关闭 IPv6 应答，避免 TUN 无 IPv6 路由时应用拿到 AAAA 后访问失败。
         dns.Children[new YamlScalarNode("enable")] = Bool(true);
-        if (Find(dns, "listen") == null) dns.Children[new YamlScalarNode("listen")] = Str("127.0.0.1:1053");
-        if (Find(dns, "enhanced-mode") == null) dns.Children[new YamlScalarNode("enhanced-mode")] = Str("fake-ip");
-        if (Find(dns, "fake-ip-range") == null) dns.Children[new YamlScalarNode("fake-ip-range")] = Str("198.18.0.1/16");
-        if (Find(dns, "ipv6") == null) dns.Children[new YamlScalarNode("ipv6")] = Bool(settings.Ipv6);
-        if (Find(dns, "use-hosts") == null) dns.Children[new YamlScalarNode("use-hosts")] = Bool(false);
-        if (Find(dns, "use-system-hosts") == null) dns.Children[new YamlScalarNode("use-system-hosts")] = Bool(false);
-        if (Find(dns, "default-nameserver") == null)
-            dns.Children[new YamlScalarNode("default-nameserver")] = new YamlSequenceNode(Str("223.5.5.5"), Str("119.29.29.29"));
-        if (Find(dns, "nameserver") == null)
-            dns.Children[new YamlScalarNode("nameserver")] = new YamlSequenceNode(
-                Str("https://doh.pub/dns-query"), Str("https://dns.alidns.com/dns-query"));
+        dns.Children[new YamlScalarNode("listen")] = Str("127.0.0.1:1053");
+        dns.Children[new YamlScalarNode("enhanced-mode")] = Str("fake-ip");
+        dns.Children[new YamlScalarNode("fake-ip-range")] = Str("198.18.0.1/16");
+        dns.Children[new YamlScalarNode("ipv6")] = Bool(false);
+        dns.Children[new YamlScalarNode("use-hosts")] = Bool(false);
+        dns.Children[new YamlScalarNode("use-system-hosts")] = Bool(false);
+        dns.Children[new YamlScalarNode("respect-rules")] = Bool(false);
+        dns.Children[new YamlScalarNode("default-nameserver")] = new YamlSequenceNode(Str("223.5.5.5"), Str("119.29.29.29"));
+        dns.Children[new YamlScalarNode("nameserver")] = new YamlSequenceNode(Str("223.5.5.5"), Str("119.29.29.29"), Str("114.114.114.114"));
+        dns.Children[new YamlScalarNode("proxy-server-nameserver")] = new YamlSequenceNode(Str("223.5.5.5"), Str("119.29.29.29"));
+
+        Remove(dns, "fallback");
+        Remove(dns, "fallback-filter");
+        Remove(dns, "nameserver-policy");
+        Remove(dns, "direct-nameserver");
+        Remove(dns, "direct-nameserver-follow-policy");
         root.Children[new YamlScalarNode("dns")] = dns;
     }
 }

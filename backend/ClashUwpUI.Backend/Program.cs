@@ -154,7 +154,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.7.0";
+    private const string AppVersion = "1.7.4";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -198,6 +198,12 @@ internal sealed class BackendHost
     private bool _watchdogEnabled;
     private bool _suspensionNoticeLogged;
     private bool _runningTun;
+    private bool _tunAdapterSeen;
+    private DateTime _tunAdapterMissingSinceUtc = DateTime.MinValue;
+    private DateTime _lastTunHealthCheckUtc = DateTime.MinValue;
+    private DateTime _tunExpectedSinceUtc = DateTime.MinValue;
+    private DateTime _tunAdapterPresentSinceUtc = DateTime.MinValue;
+    private int _tunAutoRecoverAttempts;
     private TrayIcon? _tray;
     private bool _quitRequested;
     private readonly string _stopFlagPath;
@@ -459,6 +465,7 @@ internal sealed class BackendHost
                 }
                 await TickCoreAsync();
                 await RefreshControllerAsync();
+                CheckTunAdapterHealth();
                 WriteState();
                 MaybeStartIpRefresh();
                 MaybeStartPurityCheck();
@@ -507,6 +514,98 @@ internal sealed class BackendHost
 
     private const string TunDeviceName = "ClashUwpUI";
 
+    /// <summary>
+    /// TUN 运行期自检：wintun 适配器创建后偶尔会因驱动/系统原因消失，而 mihomo 进程仍在运行，
+    /// 此时流量会静默绕过 TUN。连续 6 秒看不到处于 Up 状态的 TUN 适配器时重启内核恢复。
+    /// 仅在适配器成功出现过（_tunAdapterSeen）之后才判定丢失，避免 TUN 启动失败时反复重启。
+    /// </summary>
+    private void CheckTunAdapterHealth()
+    {
+        if (!_settings.TunEnabled)
+        {
+            _tunAutoRecoverAttempts = 0;
+        }
+
+        if (!_runningTun || _stopping || _core == null || _core.HasExited || _status != "running" || !_settings.TunEnabled)
+        {
+            _tunAdapterSeen = false;
+            _tunAdapterPresentSinceUtc = DateTime.MinValue;
+            _tunAdapterMissingSinceUtc = DateTime.MinValue;
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (now - _lastTunHealthCheckUtc < TimeSpan.FromSeconds(2))
+        {
+            return;
+        }
+        _lastTunHealthCheckUtc = now;
+
+        bool present;
+        try
+        {
+            present = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Any(n => n.Name != null
+                    && n.Name.StartsWith(TunDeviceName, StringComparison.OrdinalIgnoreCase)
+                    && n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up);
+        }
+        catch
+        {
+            return;
+        }
+
+        if (present)
+        {
+            if (!_tunAdapterSeen)
+            {
+                _tunAdapterSeen = true;
+                _tunAdapterPresentSinceUtc = now;
+            }
+            else if (now - _tunAdapterPresentSinceUtc > TimeSpan.FromSeconds(60))
+            {
+                _tunAutoRecoverAttempts = 0;
+                _tunAdapterPresentSinceUtc = now;
+            }
+            _tunAdapterMissingSinceUtc = DateTime.MinValue;
+            return;
+        }
+
+        string reason;
+        if (_tunAdapterSeen)
+        {
+            if (_tunAdapterMissingSinceUtc == DateTime.MinValue)
+            {
+                _tunAdapterMissingSinceUtc = now;
+                return;
+            }
+            if (now - _tunAdapterMissingSinceUtc <= TimeSpan.FromSeconds(6))
+            {
+                return;
+            }
+            reason = $"TUN 网卡 {TunDeviceName} 丢失（内核仍在运行）";
+        }
+        else
+        {
+            if (now - _tunExpectedSinceUtc <= TimeSpan.FromSeconds(9))
+            {
+                return;
+            }
+            reason = $"TUN 网卡 {TunDeviceName} 未在预期时间内出现";
+        }
+
+        if (_tunAutoRecoverAttempts >= 3)
+        {
+            return;
+        }
+
+        _tunAutoRecoverAttempts++;
+        _tunAdapterSeen = false;
+        _tunAdapterPresentSinceUtc = DateTime.MinValue;
+        _tunAdapterMissingSinceUtc = DateTime.MinValue;
+        Log("warning", $"检测到{reason}，正在重启内核以尝试恢复（自动恢复第 {_tunAutoRecoverAttempts}/3 次）。");
+        RequestRestart("TUN 网卡异常自动恢复。");
+    }
+
     /// <summary>在杀掉 mihomo 前先让它优雅关闭 TUN，确保 Wintun 适配器被正常移除，避免残留导致下次创建失败。</summary>
     private async Task GracefulStopTunAsync()
     {
@@ -542,17 +641,35 @@ internal sealed class BackendHost
             }
 
             Log("warning", $"检测到残留的 {TunDeviceName} 适配器，正在清理…");
+            // 注意：wintun 网卡的 PnP FriendlyName 是 "Meta Tunnel" 而不是设备名，
+            // 旧逻辑按 FriendlyName -like 'ClashUwpUI*' 找不到任何设备，清理实际不会发生；
+            // 这里改为按网络适配器名/别名（ClashUwpUI）取 PnPDeviceID 再按 InstanceId 删除，
+            // 这样处于 CM_PROB_FAILED_ADD 错误态的残留设备也能被清掉。
+            string script =
+                "$ErrorActionPreference='SilentlyContinue'; " +
+                "Get-NetAdapter -IncludeHidden | Where-Object { ($_.Name -like '" + TunDeviceName + "*') -or ($_.InterfaceAlias -like '" + TunDeviceName + "*') } | ForEach-Object { $id = $_.PnPDeviceID; if ($id) { Remove-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction SilentlyContinue } }; " +
+                "Get-PnpDevice -Class Net | Where-Object { $_.FriendlyName -like '" + TunDeviceName + "*' } | Remove-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue";
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = "-NoProfile -WindowStyle Hidden -Command \"Get-PnpDevice -Class Net -ErrorAction SilentlyContinue | Where-Object { $_.FriendlyName -like '" + TunDeviceName + "*' } | Remove-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue\"",
+                Arguments = "-NoProfile -WindowStyle Hidden -Command \"" + script + "\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             using var p = Process.Start(psi);
-            p?.WaitForExit(5000);
-            Thread.Sleep(400);
+            p?.WaitForExit(10000);
+            Thread.Sleep(600);
+            bool still = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                .Any(n => n.Name != null && n.Name.StartsWith(TunDeviceName, StringComparison.OrdinalIgnoreCase));
+            if (still)
+            {
+                Log("warning", $"残留的 {TunDeviceName} 适配器未能完全清理，启动内核时可能影响 TUN。");
+            }
+            else
+            {
+                Log("info", $"残留的 {TunDeviceName} 适配器已清理。");
+            }
         }
         catch (Exception ex)
         {
@@ -964,6 +1081,10 @@ internal sealed class BackendHost
         _lastTrafficSampleUtc = DateTime.MinValue;
         _lastRulesUtc = DateTime.MinValue;
         _lastConnectionsUtc = DateTime.MinValue;
+        _tunAdapterSeen = false;
+        _tunAdapterMissingSinceUtc = DateTime.MinValue;
+        _tunAdapterPresentSinceUtc = DateTime.MinValue;
+        _tunExpectedSinceUtc = DateTime.UtcNow;
 
         if (!File.Exists(_mihomoPath))
         {
@@ -1339,8 +1460,18 @@ internal sealed class BackendHost
 
             if (_settings.SelectedGroup != chosen)
             {
-                _settings.SelectedGroup = chosen;
-                SaveSettings();
+                // 订阅缺少策略组时（只有 GLOBAL）会把显示组临时落到 GLOBAL；
+                // 规则/直连模式下不要把这个自动回落写回设置，否则切回带策略组的
+                // 订阅后会一直停在 GLOBAL（首页显示“当前节点 DIRECT”）。
+                var autoGlobalFallback =
+                    string.Equals(chosen, "GLOBAL", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(_settings.Mode, "global", StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(_settings.SelectedGroup, "GLOBAL", StringComparison.OrdinalIgnoreCase);
+                if (!autoGlobalFallback)
+                {
+                    _settings.SelectedGroup = chosen;
+                    SaveSettings();
+                }
             }
         }
 

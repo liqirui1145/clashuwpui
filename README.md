@@ -13,7 +13,7 @@
 - 系统代理：写入当前用户 WinINET（Internet Settings），首次开启前备份，关闭或退出时恢复。
 - 连接与规则：实时活动连接、关闭全部连接；规则列表、运行日志。
 - 设置：混合端口、日志级别、延迟测试地址、允许局域网、IPv6、统一延迟、系统代理绕过列表，保存并重启内核生效。
-- TUN 模式：由 Mihomo 创建虚拟网卡接管整机 TCP / UDP 流量，内置 wintun.dll 0.14.1；可选 gVisor / system / mixed 协议栈；启用时请求管理员权限（UAC）。
+- TUN 模式：由 Mihomo 创建虚拟网卡接管整机 TCP / UDP 流量，内置 wintun.dll 0.14.1；可选 gVisor / system / mixed 协议栈；启用时请求管理员权限（UAC）。1.7.4 起 TUN 开启时后台统一接管配置里的 DNS：fake-ip、`respect-rules: false`、国内直连上游，并移除订阅里会经代理回环的 `fallback` / `fallback-filter` / `nameserver-policy` 与强制关闭 DNS IPv6 应答，避免节点慢或故障时 DNS 查询被取消/超时刷爆日志并拖垮连接；修复残留 TUN 网卡清理（按 `ClashUwpUI*` 适配器的 PnPDeviceID 删除，旧版按 FriendlyName 匹配 `ClashUwpUI*` 对 wintun 实际名称 `Meta Tunnel` 永远无效，残留设备处于 `CM_PROB_FAILED_ADD` 错误态时会导致新内核无法创建 TUN）；运行中每 2 秒自检 TUN 网卡，适配器 9 秒内未出现或丢失超过 6 秒时自动重启内核恢复（每次启用最多自动恢复 3 次）。
 - 托盘常驻（1.3 起）：关闭 UWP 主窗口后后台宿主与 mihomo 继续运行，系统托盘保留图标；点击打开主界面，右键可切换系统代理 / TUN / 退出。重新打开 UWP 会复用已在运行的后台实例。
 - 90° 纯直角界面：所有卡片、徽标、设置块 XAML `CornerRadius=0`；`SquareCornerService` 在 1809+ 运行时把原生 `Control.CornerRadius` 也归零。
 - 低内存：后台裁剪发布（单文件约 16 MB）+ Workstation GC + 周期性工作集回收；托盘常驻（关闭主界面后）后台+mihomo 实测合计工作集约 37.6 MB。
@@ -25,7 +25,7 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/ClashUwpUI_1.7.0.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/ClashUwpUI_1.7.4.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
 | `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
 | `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
@@ -242,6 +242,19 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
   - 导航末尾新增“关于”，UI Automation 选中后显示：应用版本 v1.7.0、界面框架（UWP · XAML · C#，最低 1709 / 16299，x64）、代理内核（MetaCubeX mihomo v1.19.36，随包分发）、后台宿主（.NET 10 自包含单文件裁剪，约 16 MB）、系统要求、GPL-3.0；项目与反馈含 GitHub 仓库 / Releases / Issues 三个可点击链接；点击“复制仓库地址”后剪贴板内容为 `https://github.com/liqirui1145/clashuwpui`，按钮旁提示“已复制到剪贴板”；数据来源与声明列出 IP 信息与 IP 纯净度检测的数据源、口径说明、第三方组件许可与 AI 辅助开发声明。
   - 首页四处文字已删（UI Automation 扫描均不存在）：标题下的概览副标题“Mihomo 内核实时概览…”；IP 纯净度卡底部的评分口径长说明（“本地多源评估：按网络类型起评…”）；IP 信息卡底部的“经 Mihomo 混合端口出站查询 ipwho.is；IP 默认打码，5 分钟自动刷新。”；页面底部的版本行“ClashUwpUI 1.7.0 · Mihomo 内核模式”。1.7 实机截图确认首页只剩标题、卡片与卡片内信息；评分口径/数据来源说明集中在“关于”页。
   - 从 1.6.1.0 原位升级到 1.7.0.0（版本号递增）保留订阅（真实订阅）、3 策略组、522 规则、系统代理与 TUN 设置；`system_info.app_version=1.7.0`，运行状态为管理员模式、TUN 已启用（gvisor）。
+- 1.7.4.0 TUN 修复 + 全功能回归实测（Windows 10 19045）：
+  - **TUN DNS 修复**：开启 TUN 后合并配置 dns 段为 `respect-rules: false`、`use-hosts: false`、`ipv6: false`、`nameserver: [223.5.5.5, 119.29.29.29, 114.114.114.114]`、`default-nameserver` / `proxy-server-nameserver: [223.5.5.5, 119.29.29.29]`，不含 `fallback` / `fallback-filter` / `nameserver-policy`。修复前日志频繁出现 `[TCP] dial 一元机场.VIP (match IPCIDR/1.1.1.1/32) mihomo --> 1.1.1.1:853 error: ... operation was canceled` 等 DNS 回退报错（节点慢时更严重）；修复后此类报错 0 条。
+  - **TUN 数据面**（真实订阅、可用节点 `美国-美西极速-rl(主力E)gemini`）：网卡 `ClashUwpUI` Up，默认路由 `0.0.0.0/0 → 198.18.0.2`，`www.google.com` 解析为 fake-ip `198.18.0.6`；不设代理的 curl 9 站点 × 2 轮 HTTPS 17/18 成功（gstatic/google/youtube/github/example/cloudflare/x/t.me 均通；api.github.com 返回 403 为 API 限流；google 1 次节点握手失败），首轮 9/9。
+  - **TUN 稳定性/自愈**：此前“UAC 提权后 TUN 创建成功却很快失效”定位为 wintun 残留设备问题——错误态设备 `SWD\WINTUN\{...}`（PnP FriendlyName 为 `Meta Tunnel`）让新 mihomo 创建 TUN 失败，而旧清理逻辑 `FriendlyName -like 'ClashUwpUI*'` 匹配数为 0、实际删不掉任何设备。1.7.4 改为按 `Get-NetAdapter -IncludeHidden` 找到的 `ClashUwpUI*` 适配器的 `PnPDeviceID` 删除；并增加运行期守卫（内核启动 9 秒内未见 Up 网卡，或网卡出现后丢失超过 6 秒，自动重启内核，每次启用最多 3 次）。冷启动 UAC 提权后守卫自动重启 2 次（23:02:04 / 23:02:15），23:02:17 起网卡稳定 Up、TUN 流量正常，此后未再触发自动恢复。
+  - **节点因素**：最初“TUN 打不开网页”时，所选节点 `香港hytron-手机畅享09` 连接超时；订阅中部分节点（如 `Premium-日本软银01`）也全超时，`美国-美西极速-rl(主力C)gemini` 间歇 TLS 失败（经系统代理 17890 同样失败，与 TUN 无关）。切换可用节点后 TUN 与系统代理均稳定。
+  - **功能回归**（1.7.0→1.7.4 原位升级，数据保留：真实订阅 59933 B、3 策略组、522 规则、节点选择与设置）：
+    - 首页：模式 Rule/Global/Direct 经 UIA 切换与内核 `/configs` 一致并恢复 Rule；系统代理开关写入 HKCU `ProxyEnable=1 / 127.0.0.1:17890` 并可关闭；TUN 首页开关可开/关（提权后关 TUN 网卡与路由消失、系统代理保留）；IP 信息刷新（经 mihomo 出站到美国 OVH 节点，失败回退直连）、眼睛按钮标签在“显示 IP/隐藏 IP”间切换；IP 纯净度“重新检测”5/5 来源有效、机房出口 50 分 C；流量统计有累计流量与活动连接；开机自启 HKCU Run 写入/删除正确。
+    - 代理：节点卡片点击切换（E 节点生效）；延迟测试 2 秒内出现多节点正延迟；策略组下拉切换；自动 Fallback 组点击成员被拦截并提示“由规则自动选择，不能手动切换”。
+    - 订阅：远程 URL 导入（本地 HTTP 测试源）→ 新档案设为当前、TUN/系统代理保留；更新所选订阅重新下载并重启内核；本地 YAML 导入（后端 `import_profile_local`）成功；启用所选配置切回真实订阅后节点与 Rule 保留；删除测试档案并清理文件。
+    - 设置：`重启内核` 按钮重启 PID 并恢复 TUN；混合端口 17890→17891 应用后内核/状态/系统代理注册表同步为 17891 且经 17891 访问成功，改回 17890 恢复；统一延迟/允许局域网/日志级别 Debug/TUN 协议栈 mixed 同时应用生效，改回默认值后配置一致。
+    - 连接/规则/日志/关于：活动连接列表 43 条并“关闭全部活动连接”后降为 14 条（部分应用自动重连）；规则页显示前 500 条；日志复制到剪贴板（约 52 KB）与清空归零；关于页“复制仓库地址”写剪贴板 `https://github.com/liqirui1145/clashuwpui` 并显示“已复制到剪贴板”。
+    - 托盘/集成：关闭 UWP 窗口后 UI 进程退出、后台与 mihomo 继续运行、state 持续刷新；托盘溢出图标 tooltip `ClashUwpUI · 系统代理:开 · TUN:开`；左键点击托盘图标 0.8 秒内重新打开主界面；右键菜单经截图确认包含 打开主界面 / 系统代理(✓) / TUN 模式(✓) / 退出 ClashUwpUI。注：提权后台运行时 Windows UIPI 阻止非管理员脚本向托盘菜单注入鼠标/键盘，菜单项点击改由等价命令通路验证（系统代理 / TUN / `quit` / `restart_core` 均经文件桥接与 UI 实测）；`quit` 后后台与 mihomo 退出、`stop.flag` 写出、系统代理恢复、重新打开应用后后台/内核/托盘重建。
+  - 已知小问题：订阅缺少非 GLOBAL 策略组时切回主订阅曾会把选中组留在 GLOBAL（首页显示“当前节点 DIRECT”）；1.7.4 改为规则/直连模式下该自动回落不再写回设置。
 - UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
 - 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
 - 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。
@@ -260,6 +273,7 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 
 - **TUN 需要管理员权限**：启用 TUN（以及应用启动时 TUN 已开启）会弹出 UAC，由管理员实例托管内核；取消授权则 TUN 回落为关闭、应用以标准权限继续运行。关闭 TUN 不会降权。未实现自定义服务或计划任务来免 UAC 启动。
 - **系统代理与 TUN**：系统代理（WinINET）与 TUN 可同时开启；TUN 网卡名 `ClashUwpUI`，避免与其他客户端默认的 `Meta` 冲突；同时运行其他 TUN 客户端仍可能有路由冲突。TUN 开启期间由 mihomo 的 `auto-route` 接管默认路由（实测 IPv4 默认路由指向 198.18.0.2 并下发 fake-ip DNS）。
+- **TUN 下的 DNS 接管（1.7.4）**：TUN 开启时，订阅里的 `dns.fallback` / `fallback-filter` / `nameserver-policy` / `direct-nameserver*` 会被移除，`respect-rules=false`，`nameserver` 与 `default-nameserver` 固定为直连的国内上游（223.5.5.5 / 119.29.29.29 / 114.114.114.114），`proxy-server-nameserver` 为 223.5.5.5 / 119.29.29.29，`use-hosts=false`、DNS `ipv6=false`。原因是订阅常见的 DoH/DoT fallback 在 `respect-rules: true` 时会被规则路由进代理节点，节点慢或失效时这些查询被取消/超时，既刷爆日志也可能打断经过 TUN 的连接。代价是 TUN 开启期间订阅自带的特殊 DNS 策略不生效；DNS 解析不采用 DoH 加密。TUN 目前只接管 IPv4 路由，IPv6 默认路由仍走物理网卡；DNS 关闭 IPv6 应答后应用一般只拿到 IPv4，但直接使用 IPv6 字面地址的流量会绕过 TUN。1.7.4 另加 TUN 网卡运行期自检（每次内核启动后 9 秒内未见处于 Up 状态的 `ClashUwpUI` 网卡，或网卡成功出现后丢失超过 6 秒时自动重启内核，每次启用最多 3 次）并修复残留网卡清理：wintun 设备的 PnP FriendlyName 实际是 `Meta Tunnel`，旧版按 `ClashUwpUI*` 匹配 FriendlyName 删不掉任何东西；现按网络适配器名/别名 `ClashUwpUI*` 找到 PnPDeviceID 后用 Remove-PnpDevice 删除，可清理处于 `CM_PROB_FAILED_ADD` 错误态的残留设备，避免新内核创建 TUN 失败。
 - **内存目标范围**：窗口关闭后的托盘常驻（后台 + mihomo）实测合计工作集约 37.6 MB（私有工作集合计 24.9 MB），低于 50 MB；UWP 主界面打开时 XAML/.NET Native 自身约 68 MB，整体无法压到 50 MB 内，关闭窗口后即释放。空闲时后台每 15 秒把自身与 mihomo 的工作集回收一次（`SetProcessWorkingSetSize(-1,-1)`，按需重新换入，不改变私有提交内存）。
 - **直角范围**：自定义卡片/徽标/设置块的 `CornerRadius=0` 在所有系统生效；系统原生控件的 `Control.CornerRadius` 归零依赖 Windows 10 1809+，1709 上原生控件保留系统自身轮廓（自定义界面块仍为直角）。
 - **系统代理真实注册表写入需要 Windows 10 1903+**（`unvirtualizedResources` + `RegistryWriteVirtualization=disabled`）。在 1709–1809 上界面与内核仍工作，但系统代理写入会被包虚拟化，其他应用看不到；请使用 1903+ 或改用其他代理接管方式。
