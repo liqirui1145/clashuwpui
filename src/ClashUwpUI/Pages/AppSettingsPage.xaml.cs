@@ -63,5 +63,10 @@ namespace ClashUwpUI.Pages
         {
             ViewModel.RequestRestartCore();
         }
+
+        private void LaunchSteamPp_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.LaunchSteamPp();
+        }
     }
 }

@@ -233,6 +233,32 @@
                         </controls:SettingRow.SettingContent>
                     </controls:SettingRow>
 
+                    <!-- 分区 3.1：快捷工具 -->
+                    <TextBlock
+                        Text="快捷工具"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
+                        Title="Steam++（Watt Toolkit）"
+                        Description="快捷启动本机已安装的 Steam++ / Watt Toolkit（支持商店版与桌面版）；未检测到安装时自动打开官网 steampp.net 下载页。"
+                        Glyph="&#xE768;">
+                        <controls:SettingRow.SettingContent>
+                            <Button
+                                x:Name="LaunchSteamPpButton"
+                                Style="{StaticResource ClashButtonStyle}"
+                                Padding="12,6,12,6"
+                                Click="LaunchSteamPp_Click"
+                                AutomationProperties.Name="启动 Steam++">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="&#xE768;" Style="{StaticResource ClashIconGlyphStyle}" AutomationProperties.AccessibilityView="Raw"/>
+                                    <TextBlock Text="启动" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
                     <!-- 分区 4：内核控制与只读信息 -->
                     <TextBlock
                         Text="内核控制"

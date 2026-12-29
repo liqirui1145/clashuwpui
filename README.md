@@ -20,12 +20,13 @@
 - 首页信息卡（1.4 起）：首页下方新增三块——**IP 信息**（经 Mihomo 混合端口出站查询 ipwho.is：国家/地区、出口 IP 默认打码可点眼睛显示、服务商、组织、位置、自治域、时区、经纬度；每 5 分钟自动刷新，可手动刷新）、**Clash 信息**（内核版本、系统代理地址、混合代理端口、运行时间、规则数量，实时更新）、**系统信息**（操作系统与构建号、开机自启开关、运行模式（标准/管理员）、应用版本、开源许可）。
 - IP 纯净度检测（1.6 起，替换 1.5 的“网络体检”）：首页通栏卡片——后台多源采集出口 IP 的类型、匿名标记、滥用风险、DNSBL、RPKI 与定位证据，输出 0–100 本地评估分与 A+/A/B/C/D/F 等级（等级线与评分思路参考 cleanip.io/scoring，非 CleanIP 官方分数）。本地计分规则：网络类型起评（住宅/宽带 92、移动 88、企业 80、机房/托管 56、未知 64）；代理/VPN/Tor 标记（非机房 -16/-20/-35，机房地址被数据源统一标成代理不重复扣分）；proxycheck 滥用风险分（≥75 -18、≥50 -12、≥25 -6）；DNSBL 命中（邮件类 bl.spamcop.net -5，其余每个 -10，总上限 -25）；RPKI 经有效验证为无效时 -8；来源间国家不一致 -6；同州/省内的城市级地理库差异只提示不扣分；未取到或未命中的来源不计分也不虚加干净分。有效来源不足 3/5 或无法确认网络类型时显示“证据不足，暂不评分”。各来源自动重试（ip-api/proxycheck/RIPEstat 3 次、DNSBL 每区 2 次）；每 5 分钟自动复检，可手动“重新检测”。
 - 关于页（1.7 起）：左侧导航末尾新增“关于”——应用版本、界面框架、代理内核、后台宿主、系统要求与开源许可；GitHub 仓库 / Releases / Issues 链接（可直接点击打开）与“复制仓库地址”按钮；数据来源与声明（IP 信息、IP 纯净度检测的数据源与口径、第三方组件许可、AI 辅助开发声明）。首页在 1.7 去掉了标题下的概览副标题、IP 纯净度卡底部的口径长说明、IP 信息卡底部小字与页面底部版本文字，这些信息集中到“关于”页。
+- 快捷工具（1.7.5 起）：设置页新增“快捷工具”分区，提供 **Steam++（Watt Toolkit）** 一键启动入口——后台优先按“开始”应用（`Get-StartApps` → `shell:AppsFolder\<AppID>`，覆盖 Microsoft Store 版与常见桌面版）唤起，其次检查常见安装目录 / App Paths / 卸载注册表 / 开始菜单快捷方式（桌面版）；未检测到安装时自动打开官网 `https://steampp.net/` 下载页。
 
 ## 交付物与目录
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/ClashUwpUI_1.7.4.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/ClashUwpUI_1.7.5.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
 | `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
 | `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
@@ -255,6 +256,11 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
     - 连接/规则/日志/关于：活动连接列表 43 条并“关闭全部活动连接”后降为 14 条（部分应用自动重连）；规则页显示前 500 条；日志复制到剪贴板（约 52 KB）与清空归零；关于页“复制仓库地址”写剪贴板 `https://github.com/liqirui1145/clashuwpui` 并显示“已复制到剪贴板”。
     - 托盘/集成：关闭 UWP 窗口后 UI 进程退出、后台与 mihomo 继续运行、state 持续刷新；托盘溢出图标 tooltip `ClashUwpUI · 系统代理:开 · TUN:开`；左键点击托盘图标 0.8 秒内重新打开主界面；右键菜单经截图确认包含 打开主界面 / 系统代理(✓) / TUN 模式(✓) / 退出 ClashUwpUI。注：提权后台运行时 Windows UIPI 阻止非管理员脚本向托盘菜单注入鼠标/键盘，菜单项点击改由等价命令通路验证（系统代理 / TUN / `quit` / `restart_core` 均经文件桥接与 UI 实测）；`quit` 后后台与 mihomo 退出、`stop.flag` 写出、系统代理恢复、重新打开应用后后台/内核/托盘重建。
   - 已知小问题：订阅缺少非 GLOBAL 策略组时切回主订阅曾会把选中组留在 GLOBAL（首页显示“当前节点 DIRECT”）；1.7.4 改为规则/直连模式下该自动回落不再写回设置。
+- 1.7.5.0 快捷工具（Steam++ / Watt Toolkit）实测（Windows 10 19045）：
+  - 设置页新增“快捷工具”分区，UI Automation 识别到 SettingRow「Steam++（Watt Toolkit）」与按钮「启动 Steam++」。
+  - 本机为 Microsoft Store 版 Watt Toolkit（App Paths 指向 `C:\Program Files\WindowsApps\4651ED44255E.47979655102CE_3.4.0.0_x64__k6txddmbb6c52\Steam++.exe`，`Get-StartApps` 显示 `Watt Toolkit`、AppID `4651ED44255E.47979655102CE_k6txddmbb6c52!App`）：点击“启动 Steam++”后后台日志记录 `正在启动 Steam++（Watt Toolkit）：开始应用 4651ED44255E.47979655102CE_k6txddmbb6c52!App`，`explorer.exe shell:AppsFolder\<AppID>` 激活已运行的 Watt Toolkit，前台窗口由“Clash 代理管理器”切换为“Watt Toolkit”。
+  - 检测顺序：`Get-StartApps` 名称匹配 `Steam++` / `Watt Toolkit` / `WattToolkit` / `瓦特工具箱`（覆盖商店版与有开始菜单入口的桌面版）→ 常见安装目录（Program Files、Program Files (x86)、`%LOCALAPPDATA%\Programs`、`%LOCALAPPDATA%` 下的 `Steam++` / `Watt Toolkit` / `WattToolkit`）→ App Paths 注册表（跳过 `WindowsApps` 路径）→ 卸载注册表（DisplayName 匹配后取 DisplayIcon / InstallLocation）→ 开始菜单 `.lnk` 快捷方式；全部未命中时 `Process.Start("https://steampp.net/")` 打开官网下载页（实测官网 HTTP 200；未安装分支未做卸载实测）。
+  - 从 1.7.4.0 原位升级到 1.7.5.0：真实订阅（59933 B）、3 策略组、522 规则、节点（美国-美西极速-rl(主力E)gemini）与设置保留；升级后以标准权限运行、TUN 关闭、系统代理开启。
 - UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
 - 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
 - 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。

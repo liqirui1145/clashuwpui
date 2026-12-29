@@ -154,7 +154,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.7.4";
+    private const string AppVersion = "1.7.5";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -1743,6 +1743,10 @@ internal sealed class BackendHost
                 RequestRestart("界面请求重启 Mihomo 内核。");
                 break;
 
+            case "launch_steampp":
+                HandleLaunchSteamPp();
+                break;
+
             case "import_profile_url":
                 await HandleImportProfileUrlAsync(GetString(root, "name", ""), GetString(root, "url", ""));
                 break;
@@ -2045,6 +2049,224 @@ internal sealed class BackendHost
         {
             Log("error", "应用设置失败：" + ex.Message);
         }
+    }
+
+    /// <summary>快捷启动 Steam++ / Watt Toolkit：优先“开始”应用（覆盖商店版），其次常见桌面安装位置，未安装则打开官网。</summary>
+    private void HandleLaunchSteamPp()
+    {
+        try
+        {
+            var appId = FindStartAppIdForSteamPp();
+            if (!string.IsNullOrEmpty(appId))
+            {
+                Log("info", "正在启动 Steam++（Watt Toolkit）：开始应用 " + appId);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "explorer.exe",
+                    Arguments = "shell:AppsFolder\\" + appId,
+                    UseShellExecute = true
+                });
+                return;
+            }
+
+            var target = FindSteamPpDesktopTarget();
+            if (!string.IsNullOrEmpty(target))
+            {
+                Log("info", "正在启动 Steam++（Watt Toolkit）：" + target);
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = target,
+                    WorkingDirectory = Directory.Exists(target) ? target : (Path.GetDirectoryName(target) ?? ""),
+                    UseShellExecute = true
+                });
+                return;
+            }
+
+            Log("info", "未检测到 Steam++（Watt Toolkit），正在打开官网 https://steampp.net/");
+            Process.Start(new ProcessStartInfo { FileName = "https://steampp.net/", UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log("warning", "启动 Steam++ 失败：" + ex.Message);
+        }
+    }
+
+    private static string FindStartAppIdForSteamPp()
+    {
+        try
+        {
+            const string psCommand =
+                "$ErrorActionPreference='SilentlyContinue'; [Console]::OutputEncoding=[System.Text.Encoding]::UTF8; " +
+                "Get-StartApps | Where-Object { $_.Name -match 'Steam\\+\\+|Watt\\s*Toolkit|WattToolkit|瓦特工具箱' } | Select-Object -First 1 -ExpandProperty AppID";
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = "-NoProfile -WindowStyle Hidden -Command \"" + psCommand + "\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return "";
+            string output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit(5000);
+            foreach (var line in output.Split('\n'))
+            {
+                var id = line.Trim();
+                if (id.Length > 0) return id;
+            }
+        }
+        catch
+        {
+        }
+        return "";
+    }
+
+    private static string FindSteamPpDesktopTarget()
+    {
+        try
+        {
+            var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var commonStart = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu);
+            var startMenu = Environment.GetFolderPath(Environment.SpecialFolder.StartMenu);
+
+            foreach (var root in new[] { pf, pf86, Path.Combine(local, "Programs"), local })
+            {
+                if (string.IsNullOrEmpty(root)) continue;
+                foreach (var folder in new[] { "Steam++", "Watt Toolkit", "WattToolkit" })
+                {
+                    foreach (var name in new[] { "Steam++.exe", "Watt Toolkit.exe", "WattToolkit.exe" })
+                    {
+                        var f = Path.Combine(root, folder, name);
+                        if (File.Exists(f)) return f;
+                    }
+                }
+            }
+
+            // App Paths 注册表（商店版路径位于 WindowsApps 下，不能直接启动，交给开始应用分支处理）。
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+            {
+                foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+                {
+                    try
+                    {
+                        using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                        using var appPaths = baseKey.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths");
+                        if (appPaths == null) continue;
+                        foreach (var exeName in new[] { "Steam++.exe", "Watt Toolkit.exe", "WattToolkit.exe" })
+                        {
+                            using var k = appPaths.OpenSubKey(exeName);
+                            var v = k?.GetValue(null) as string;
+                            if (string.IsNullOrWhiteSpace(v)) continue;
+                            v = v!.Trim().Trim('"');
+                            if (File.Exists(v) && v.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) < 0)
+                            {
+                                return v;
+                            }
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+
+            // 卸载信息：显示名匹配时按 DisplayIcon / InstallLocation 找可执行文件。
+            foreach (var root in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+            {
+                foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                {
+                    foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+                    {
+                        try
+                        {
+                            using var baseKey = RegistryKey.OpenBaseKey(hive, view);
+                            using var uninstall = baseKey.OpenSubKey(root);
+                            if (uninstall == null) continue;
+                            foreach (var subName in uninstall.GetSubKeyNames())
+                            {
+                                try
+                                {
+                                    using var sub = uninstall.OpenSubKey(subName);
+                                    var display = sub?.GetValue("DisplayName") as string;
+                                    if (string.IsNullOrEmpty(display) || !IsSteamPpName(display!)) continue;
+                                    var icon = (sub?.GetValue("DisplayIcon") as string ?? "").Trim();
+                                    if (icon.Length > 0)
+                                    {
+                                        if (icon.StartsWith("\"", StringComparison.Ordinal))
+                                        {
+                                            var end = icon.IndexOf('"', 1);
+                                            if (end > 1) icon = icon.Substring(1, end - 1);
+                                        }
+                                        else
+                                        {
+                                            var comma = icon.LastIndexOf(',');
+                                            if (comma > 0 && int.TryParse(icon.Substring(comma + 1).Trim(), out _))
+                                            {
+                                                icon = icon.Substring(0, comma).Trim();
+                                            }
+                                        }
+                                        if (!string.IsNullOrEmpty(icon) && icon.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                                            && File.Exists(icon) && icon.IndexOf("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) < 0)
+                                        {
+                                            return icon;
+                                        }
+                                    }
+                                    var loc = (sub?.GetValue("InstallLocation") as string ?? "").Trim().Trim('"');
+                                    if (loc.Length > 0 && Directory.Exists(loc))
+                                    {
+                                        foreach (var name in new[] { "Steam++.exe", "Watt Toolkit.exe", "WattToolkit.exe" })
+                                        {
+                                            var f = Path.Combine(loc, name);
+                                            if (File.Exists(f)) return f;
+                                        }
+                                    }
+                                }
+                                catch
+                                {
+                                }
+                            }
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
+
+            // 开始菜单快捷方式（兜底桌面版）。
+            foreach (var root in new[] { commonStart, startMenu })
+            {
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                try
+                {
+                    foreach (var lnk in Directory.EnumerateFiles(root, "*.lnk", SearchOption.AllDirectories))
+                    {
+                        var stem = Path.GetFileNameWithoutExtension(lnk);
+                        if (IsSteamPpName(stem)) return lnk;
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch
+        {
+        }
+        return "";
+    }
+
+    private static bool IsSteamPpName(string name)
+    {
+        return name.IndexOf("Steam++", StringComparison.OrdinalIgnoreCase) >= 0
+            || name.IndexOf("Watt Toolkit", StringComparison.OrdinalIgnoreCase) >= 0
+            || name.IndexOf("WattToolkit", StringComparison.OrdinalIgnoreCase) >= 0
+            || name.IndexOf("瓦特工具箱", StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private async Task HandleImportProfileUrlAsync(string name, string url)
