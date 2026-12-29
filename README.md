@@ -4,8 +4,11 @@
 
 仓库：<https://github.com/liqirui1145/clashuwpui>
 
+许可：本项目以 **GNU General Public License v3.0（GPL-3.0）** 发布，详见 [LICENSE](LICENSE) 与 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+
 - 真实订阅导入：远程 URL 下载 + YAML 校验，或本地 Clash / Mihomo YAML 文件；支持更新、启用、删除。
-- 节点管理：按策略组列出成员（含嵌套组），点击切换；对当前组做整体延迟测试。
+- 首页仪表盘（1.2 起）：参考 Clash Verge 首页的信息布局，用 UWP 原生卡片重排——当前配置、网络设置（系统代理 / TUN 开关）、代理模式单选、运行状态、流量统计（自绘折线图 + 速度/累计/连接/内核内存）。
+- 节点管理：按策略组列出成员（含嵌套组）的**卡片网格**（宽屏 4 列、中屏 3 列、小窗 2 列、窄屏单列），点击切换；对当前组做整体延迟测试。
 - 模式：Rule / Global / Direct 实时经外部控制器下发。
 - 系统代理：写入当前用户 WinINET（Internet Settings），首次开启前备份，关闭或退出时恢复。
 - 连接与规则：实时活动连接、关闭全部连接；规则列表、运行日志。
@@ -16,7 +19,7 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/ClashUwpUI_1.1.2.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、`Backend\ClashUwpUI.Backend.exe`、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/ClashUwpUI_1.2.1.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、`Backend\ClashUwpUI.Backend.exe`、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
 | `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
 | `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
@@ -24,6 +27,8 @@
 | `backend/ClashUwpUI.Backend/` | Win32 后台宿主源码（.NET 10、YamlDotNet），负责加载配置、托管 mihomo、订阅下载、系统代理、文件桥接 |
 | `backend/payload/` | 官方 `mihomo.exe`、`wintun.dll`（wintun 0.14.1 amd64）、`wintun.LICENSE.txt` 与 `geodata\`（Country.mmdb、geoip.dat、geosite.dat） |
 | `tools/build.ps1` | 离线工具链下的 UWP Release 构建脚本 |
+| `LICENSE` | GNU GPL v3 全文（与随包 mihomo v1.19.36 的 LICENSE 一致） |
+| `THIRD-PARTY-NOTICES.md` | 第三方组件许可（mihomo、Wintun）、GPL-3.0 选择依据、DeepSeek 协议核查与 AI 辅助生成声明 |
 
 ## 一键安装 / 启动
 
@@ -100,13 +105,17 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
 
 ## 界面清单
 
-- **代理节点**：模式 ComboBox、系统代理总开关、策略组 ComboBox、测试延迟按钮、节点/策略 ListView（名称 + 类型 + 延迟状态，当前项高亮）；右侧（宽屏）内核与配置概览：内核状态、版本、TUN 状态、控制器与 PID、当前配置、策略组、当前节点、累计流量、连接数、控制器地址。
-- **模式设置**：Rule / Global / Direct 三张 `RadioButton` 卡片，显示当前模式；窄屏纵向、`>= 720` 三列横排。
-- **配置订阅**：配置名称 + 订阅链接输入、导入订阅链接、配置档案列表（名称/类型/主机/更新时间/大小/当前标记）、更新所选订阅、启用所选配置档案、删除所选配置档案、导入本地 YAML（FileOpenPicker）。导入/更新会把该档案设为当前配置并重启内核加载。
+导航（1.2 起）：**首页、代理、订阅、连接、规则、日志、设置**；启动默认进入首页。原“模式设置”独立页面不再占用导航，模式切换放在首页的“代理模式”卡片（页面文件保留）。
+
+- **首页**：两列卡片布局（窄屏单列）。“当前配置”卡显示配置名、当前节点、策略组、内核版本；“网络设置”卡含系统代理与 TUN 两个开关；“代理模式”卡为 Rule / Global / Direct 三个单选按钮并显示当前模式；“运行状态”卡显示内核状态/详情、TUN 状态、规则数；“流量统计”卡顶部为自绘流量折线图（60 个采样、约 30 秒窗口，纵轴自适应），下方 6 个统计块（上传速度、下载速度、活动连接、上传量、下载量、内核内存）在窄屏重排为 2 列 × 3 行，宽屏为 3 列 × 2 行。
+- **代理**：顶部卡片包含策略组 ComboBox、当前生效节点、成员数与“测试延迟”按钮；下方 GridView 卡片网格，每张卡片显示节点名（最多两行）、协议徽标、延迟（按阈值着色：≤200ms 绿、≤500ms 琥珀、更高/超时红、未测灰）和“当前”标记。网格列数与卡片宽度由可用宽度计算：≥1000 四列、≥700 三列、≥440 两列，更窄单列。
+- **订阅**：配置名称 + 订阅链接输入、导入订阅链接、配置档案列表（名称/类型/主机/更新时间/大小/当前标记）、更新所选订阅、启用所选配置档案、删除所选配置档案、导入本地 YAML（FileOpenPicker）。导入/更新会把该档案设为当前配置并重启内核加载。
 - **连接**：累计流量卡、当前活动连接列表（目标/协议/流量/规则/链路）、关闭全部连接。
 - **规则**：当前配置的规则列表（类型/载荷/出口策略），显示前 500 条并标注总数（订阅实测 522 条）。
 - **日志**：只读、可滚动 TextBox；CommandBar 提供“复制日志”“清空日志”；最多保留最近 300 条（后端日志与 UI 操作日志合并），复制只写系统剪贴板且不覆盖真实日志。
-- **应用设置**：MDL2 设置行（标题 + 说明 + 控件）；混合端口、日志级别、延迟测试地址、允许局域网、IPv6、统一延迟、**TUN 模式开关与 TUN 协议栈 ComboBox（gVisor / system / mixed）**、系统代理绕过列表；“应用并重启内核”“重启内核”；只读内核信息卡（内核版本、控制器地址、PID、控制器端口）。设置行自身宽度不足 560 epx 时控件换行到说明下方；页面外层按 320 / 720 / 1024 断点调整边距与滚动区域。
+- **设置**：MDL2 设置行（标题 + 说明 + 控件）；混合端口、日志级别、延迟测试地址、允许局域网、IPv6、统一延迟、**TUN 模式开关与 TUN 协议栈 ComboBox（gVisor / system / mixed）**、系统代理绕过列表；“应用并重启内核”“重启内核”；只读内核信息卡（内核版本、控制器地址、PID、控制器端口）。设置行自身宽度不足 560 epx 时控件换行到说明下方；页面外层按 320 / 720 / 1024 断点调整边距与滚动区域。
+
+（旧版“模式设置”页文件仍保留在工程中，导航中已由首页模式卡片取代。）
 
 ## 构建
 
@@ -186,6 +195,10 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 ## 已验证行为（Windows 10 19045 x64）
 
 - `tools\build.ps1` 构建 Release（.NET Native AOT）成功；`Install.ps1` 安装、注册并启动。
+- 1.2.1.0 界面重排版实测（Windows 10 19045）：从 1.2.0.0 原位升级保留订阅数据；启动默认进入“首页”并显示当前配置、系统代理/TUN 开关、模式单选、运行状态与流量统计卡片。
+- 首页实时数据：绕开系统代理，用原始 socket 经 `127.0.0.1:17890` 限速下载本地 10 MB 文件（mihomo 处于 Direct 模式），UI 显示“下载速度 3.39 MB/s、活动连接 8、上传量 1.2 KB、下载量 18.56 MB、内核内存 30.91 MB”，折线图纵轴刻度自动变为 5.00 MB/s；后台 `upload_speed`/`download_speed`/`memory_usage` 同步更新，空闲后速率回到 0 B/s。速率由后台对 `/connections` 的累计字节按约 0.9 秒采样差分得到；内存取 mihomo 进程 `WorkingSet64`。
+- 首页模式单选：点击“直连”后状态 `mode=direct`，再点击“规则”恢复 `mode=rule`，策略组与当前节点保持不变。
+- 代理页卡片网格：1546 宽窗口（内容区约 1232）下 4 列（每卡内容 296×98）；1012 宽窗口下 3 列（292×98）；约 342 宽窄屏单列（296×98），无横向溢出。点击“主力C”卡片后状态当前节点切换为“美国-美西极速-rl(主力C)gemini”。卡片容器可被 UI Automation 读出真实节点名、协议与延迟。
 - UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
 - 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
 - 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。
@@ -198,7 +211,7 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 - TUN 模式（1.1.0 / 1.1.1 构建实测）：设置页开启 TUN → 后台经 UAC 提权移交为管理员实例；状态 `backend.elevated=true`、`settings.tun_enabled=true`；`Meta` 网卡（旧构建默认名）198.18.0.1/30 出现，默认路由 `0.0.0.0/0 → 198.18.0.2`，系统 DNS 把 `www.google.com` 解析到 fake-ip `198.18.0.13`；不设置任何代理地直连 IPv4：Google 302、gstatic 204，连接数与流量增长。关闭 TUN → 网卡与路由消失、解析回到真实 IP、内核重启（管理员实例保留）。
 - TUN 稳定性发现：首次启用时曾出现 `Start Tun interface timeout: create adapter: Cannot create a file when that file already exists`（上一次强杀 mihomo 遗留的 Wintun 适配器），重启内核后成功；运行时 `PATCH tun.enable=true` 创建的网卡无 IP/路由（APIPA），不可用于启用。1.1.2.0 据此加入：停核前优雅关闭 TUN、网卡名改为 `ClashUwpUI`、启动前清理同名残留适配器。1.1.2.0 的管理员路径在无人值守时无法自动批准 UAC，未做第二轮人工实测。
 - 关窗口后约 30 秒，后台宿主检测到界面心跳超时且 `ClashUwpUI.exe` 进程已不存在，写入日志并终止 mihomo，系统代理保持关闭、无残留进程；应用最小化被系统挂起时 UWP 进程仍在，后台保持内核运行（TUN 不会因最小化中断）。
-- 窗口宽度约 342 / 754 / 1266 物理像素三档下：导航 Minimal / Compact / Expanded 正常，节点、模式、订阅、连接、规则、日志、设置七页可用，无横向溢出；窄屏设置行控件堆叠到说明下方，宽屏回到右侧。
+- 窗口宽度约 342 / 754 / 1266 物理像素三档下：导航 Minimal / Compact / Expanded 正常，首页、代理、订阅、连接、规则、日志、设置七页可用，无横向溢出；窄屏设置行控件堆叠到说明下方，宽屏回到右侧。窄屏（342 物理像素）下首页五个卡片按 当前配置 → 网络设置 → 代理模式 → 运行状态 → 流量统计 垂直堆叠。
 
 ## 已知边界
 
@@ -208,9 +221,24 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 - **订阅回退**：直连下载失败会重试一次，再回退使用本机系统代理。本机系统代理若正指向本应用自己的 17890，可能形成经 mihomo 上游的绕行；控制器请求不走系统代理。
 - 规则只展示前 500 条（总数仍在摘要中显示）；活动连接最多列出前 150 条；日志保留最近 300 条。
 - 不支持开机自动启动、托盘常驻、规则编辑、配置文件合并 UI、节点延迟排序/测速并发控制、订阅自动定时更新、无 UI 本地订阅备注编辑；改端口/网络设置需手动“应用并重启内核”。
-- 第三方许可：mihomo 遵循其上游 GPL-3.0 许可；Wintun 预编译二进制按 WireGuard LLC 的 Prebuilt Binaries License 随包分发（包内 `Backend\wintun.LICENSE.txt`）。
+- 第三方许可：mihomo 遵循其上游 GPL-3.0 许可；Wintun 预编译二进制按 WireGuard LLC 的 Prebuilt Binaries License 随包分发（包内 `Backend\wintun.LICENSE.txt`）。详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - 仅 x64；产物为开发签名，未上架 Microsoft Store；受限能力 `unvirtualizedResources` 仅在侧载/自签场景直接可用，上架商店需要额外说明理由。
 - 本地 YAML 导入通过系统文件选择器完成；后端 `import_profile_local` 与暂存文件流程已实现并独立测试，选择器交互未做自动化 UI 测试。
+
+## 许可证与合规（GPL-3.0）
+
+结论：**ClashUwpUI 整体以 GNU GPL v3（GPL-3.0）授权**；根目录 [LICENSE](LICENSE) 为 GPL-3.0 全文（35,149 字节，SHA-256 `3972DC9744F6499F0F9B2DBF76696F2AE7AD8AF9B23DDE66D6AF86C9DFB36986`）。
+
+核查依据：
+
+1. **mihomo 随包版本 v1.19.36 是 GPL-3.0**：`MetaCubeX/mihomo` 仓库 tag `v1.19.36` 的 `LICENSE` 是 GNU GPL v3 全文，README 写明 “This software is released under the GPL-3.0 license.”，并附名称要求：非 MetaCubeX 关联的下游项目名称不得包含 “mihomo”（本项目名为 ClashUwpUI，符合）。
+   - 注意：该仓库默认分支 `main` 根目录的 `LICENSE` 当前是一份无关的 MIT 文本（“Copyright 2023 KT”），GitHub license API 也因此误报 MIT；不要以此判断随包发布的 v1.19.36。核查与审计记录见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
+   - 本项目分发未修改的官方 v1.19.36 二进制，并采用相同许可；mihomo 对应源码为 <https://github.com/MetaCubeX/mihomo/tree/v1.19.36>。
+2. **DeepSeek 用户协议不阻碍 GPL-3.0 授权**：核查 <https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html>（2025-09-05 版）——
+   - 第 4.2 条：用户保留输入权利，服务输出内容的权利、所有权和利益归属于用户，可用于个人使用、学术研究、衍生产品开发等；维护者因此有权将本项目（含 AI 辅助生成代码）按 GPL-3.0 发布。
+   - 第 3.1 条：对外发布 AI 生成输出应核查并显著标注“由人工智能生成”——本项目在 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) 中放置了 **AI 辅助生成声明**。
+   - 第 6.2 条：未经许可不得使用 DeepSeek 商标、Logo 等品牌标识——本项目与 DeepSeek 无关、未使用其商标或标识。
+3. **Wintun 0.14.1** 使用 WireGuard LLC 的 Prebuilt Binaries License，随包附带原文（`Backend\wintun.LICENSE.txt`）。
 
 ## 官方文档对照
 
@@ -228,3 +256,6 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 12. Mihomo 文档与发布 — <https://github.com/MetaCubeX/mihomo>、<https://wiki.metacubex.one/>
 13. Clash Verge Rev（功能参考） — <https://github.com/Clash-Verge-rev/clash-verge-rev>
 14. Wintun（虚拟网卡驱动） — <https://www.wintun.net/>
+15. DeepSeek 用户协议（2025-09-05） — <https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html>
+16. GNU GPL v3 — <https://www.gnu.org/licenses/gpl-3.0.html>
+17. mihomo v1.19.36 的 LICENSE 与 README — <https://github.com/MetaCubeX/mihomo/tree/v1.19.36>

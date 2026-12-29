@@ -79,6 +79,12 @@ namespace ClashUwpUI.ViewModels
         private bool _tunEnabled;
         private int _tunStackIndex;
         private DateTime _settingsAppliedUntilUtc = DateTime.MinValue;
+        private string _uploadSpeedText = "0 B/s";
+        private string _downloadSpeedText = "0 B/s";
+        private string _memoryUsageText = "—";
+        private readonly List<double> _uploadHistory = new List<double>();
+        private readonly List<double> _downloadHistory = new List<double>();
+        private DateTime _lastTrafficSampleAt = DateTime.MinValue;
 
         public MainViewModel(IClashBackend backend = null)
         {
@@ -106,6 +112,9 @@ namespace ClashUwpUI.ViewModels
         public string ActiveProfileName { get => _activeProfileName; private set => SetField(ref _activeProfileName, value); }
         public string UploadTotalText { get => _uploadTotalText; private set => SetField(ref _uploadTotalText, value); }
         public string DownloadTotalText { get => _downloadTotalText; private set => SetField(ref _downloadTotalText, value); }
+        public string UploadSpeedText { get => _uploadSpeedText; private set => SetField(ref _uploadSpeedText, value); }
+        public string DownloadSpeedText { get => _downloadSpeedText; private set => SetField(ref _downloadSpeedText, value); }
+        public string MemoryUsageText { get => _memoryUsageText; private set => SetField(ref _memoryUsageText, value); }
         public string ConnectionCountText { get => _connectionCountText; private set => SetField(ref _connectionCountText, value); }
         public string RuleCountText { get => _ruleCountText; private set => SetField(ref _ruleCountText, value); }
         public string RulesSummaryText { get => _rulesSummaryText; private set => SetField(ref _rulesSummaryText, value); }
@@ -116,7 +125,7 @@ namespace ClashUwpUI.ViewModels
             : "—";
         public string NodeCountText { get => _nodeCountText; private set => SetField(ref _nodeCountText, value); }
         public bool IsBackendRunning { get => _isBackendRunning; private set => SetField(ref _isBackendRunning, value); }
-        public string AppVersionText => "ClashUwpUI 1.1.2 · Mihomo 内核模式";
+        public string AppVersionText => "ClashUwpUI 1.2.1 · Mihomo 内核模式";
 
         public Visibility NodesEmptyVisibility => Nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ProfilesEmptyVisibility => Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -380,6 +389,7 @@ namespace ClashUwpUI.ViewModels
 
                 UploadTotalText = FormatBytes(state.UploadTotal);
                 DownloadTotalText = FormatBytes(state.DownloadTotal);
+                UpdateTrafficMetrics(state);
                 ConnectionCountText = state.ConnectionCount.ToString(CultureInfo.InvariantCulture);
                 RuleCountText = state.RuleCount.ToString(CultureInfo.InvariantCulture);
                 RulesSummaryText = state.Rules.Count < state.RuleCount
@@ -1042,6 +1052,36 @@ namespace ClashUwpUI.ViewModels
             double mb = kb / 1024.0;
             if (mb < 1024) return mb.ToString("0.00", CultureInfo.InvariantCulture) + " MB";
             return (mb / 1024.0).ToString("0.00", CultureInfo.InvariantCulture) + " GB";
+        }
+
+        private static string FormatSpeed(long bytesPerSecond)
+        {
+            if (bytesPerSecond < 0) bytesPerSecond = 0;
+            return FormatBytes(bytesPerSecond) + "/s";
+        }
+
+        private void UpdateTrafficMetrics(BackendState state)
+        {
+            UploadSpeedText = FormatSpeed(state.UploadSpeed);
+            DownloadSpeedText = FormatSpeed(state.DownloadSpeed);
+            MemoryUsageText = state.MemoryUsage > 0 ? FormatBytes(state.MemoryUsage) : "0 B";
+
+            DateTime now = DateTime.UtcNow;
+            if (now - _lastTrafficSampleAt >= TimeSpan.FromMilliseconds(350))
+            {
+                _lastTrafficSampleAt = now;
+                _uploadHistory.Add(state.UploadSpeed);
+                _downloadHistory.Add(state.DownloadSpeed);
+                while (_uploadHistory.Count > 60) _uploadHistory.RemoveAt(0);
+                while (_downloadHistory.Count > 60) _downloadHistory.RemoveAt(0);
+            }
+        }
+
+        /// <summary>拷贝最近约 30 秒的上传/下载速率样本（字节/秒），供首页流量图绘制。</summary>
+        public void SnapshotTraffic(out double[] upload, out double[] download)
+        {
+            upload = _uploadHistory.ToArray();
+            download = _downloadHistory.ToArray();
         }
 
         private void SetField<T>(ref T field, T value, [CallerMemberName] string propertyName = null)

@@ -42,6 +42,9 @@ namespace ClashUwpUI.Services
         public int ConnectionCount { get; set; }
         public long UploadTotal { get; set; }
         public long DownloadTotal { get; set; }
+        public long UploadSpeed { get; set; }
+        public long DownloadSpeed { get; set; }
+        public long MemoryUsage { get; set; }
 
         public static bool TryParse(string json, out BackendState state)
         {
@@ -173,6 +176,9 @@ namespace ClashUwpUI.Services
                 result.ConnectionCount = Int(root, "connection_count", result.Connections.Count);
                 result.UploadTotal = Long(root, "upload_total", 0);
                 result.DownloadTotal = Long(root, "download_total", 0);
+                result.UploadSpeed = Long(root, "upload_speed", 0);
+                result.DownloadSpeed = Long(root, "download_speed", 0);
+                result.MemoryUsage = Long(root, "memory_usage", 0);
                 state = result;
                 return true;
             }

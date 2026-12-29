@@ -56,11 +56,11 @@ namespace ClashUwpUI
             _shellInitialized = true;
 
             // NavigationView 在父页面 Loaded 时可能尚未完成菜单项加载；
-            // 延后到 Low 优先级再选中首项，确保左侧“代理节点”高亮与内容同步。
+            // 延后到 Low 优先级再选中首项，确保左侧“首页”高亮与内容同步。
             await Dispatcher.RunAsync(CoreDispatcherPriority.Low, () =>
             {
-                RootNav.SelectedItem = NodesNavItem;
-                NavigateToTag("nodes");
+                RootNav.SelectedItem = HomeNavItem;
+                NavigateToTag("home");
             });
         }
 
@@ -83,6 +83,9 @@ namespace ClashUwpUI
             Type pageType;
             switch (tag)
             {
+                case "home":
+                    pageType = typeof(HomePage);
+                    break;
                 case "mode":
                     pageType = typeof(ModeSettingsPage);
                     break;

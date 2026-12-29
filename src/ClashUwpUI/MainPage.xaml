@@ -61,17 +61,17 @@
 
             <!-- 规范：NavigationView 的 MenuItems / 图标使用 Segoe MDL2 Assets。 -->
             <NavigationView.MenuItems>
-                <NavigationViewItem x:Name="NodesNavItem" Content="代理节点" Tag="nodes" IsSelected="True">
+                <NavigationViewItem x:Name="HomeNavItem" Content="首页" Tag="home" IsSelected="True">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE80F;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="NodesNavItem" Content="代理" Tag="nodes">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE774;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="ModeNavItem" Content="模式设置" Tag="mode">
-                    <NavigationViewItem.Icon>
-                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE703;"/>
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem x:Name="ProfilesNavItem" Content="配置订阅" Tag="profiles">
+                <NavigationViewItem x:Name="ProfilesNavItem" Content="订阅" Tag="profiles">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE8A5;"/>
                     </NavigationViewItem.Icon>
@@ -91,7 +91,7 @@
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE7C3;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Name="SettingsNavItem" Content="应用设置" Tag="settings">
+                <NavigationViewItem x:Name="SettingsNavItem" Content="设置" Tag="settings">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE713;"/>
                     </NavigationViewItem.Icon>
@@ -123,7 +123,7 @@
                         </AppBarButton>
                     </CommandBar>
 
-                    <!-- 内容宿主：四个页面共享同一个 MainViewModel。 -->
+                    <!-- 内容宿主：各页面共享同一个 MainViewModel。 -->
                     <Frame
                         x:Name="ContentFrame"
                         Grid.Row="1"

@@ -1,0 +1,35 @@
+<UserControl
+    x:Class="ClashUwpUI.Controls.TrafficChart"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Height="120"
+    AutomationProperties.Name="实时流量图"
+    AutomationProperties.HelpText="最近约 30 秒的上传与下载速率折线图">
+
+    <!--
+        轻量流量折线图：不引入第三方图表库，直接用 UWP Canvas + Polyline 自绘。
+        纵轴按当前窗口最大速率自适应，上传/下载共用同一刻度；样本由 MainViewModel 提供。
+    -->
+    <Grid x:Name="RootGrid" Background="Transparent" SizeChanged="RootGrid_SizeChanged">
+        <Canvas x:Name="PlotCanvas" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Margin="0,4,0,0">
+            <Line x:Name="GridLine0" Stroke="{ThemeResource ClashDividerBrush}" StrokeThickness="1" Opacity="0.55"/>
+            <Line x:Name="GridLine1" Stroke="{ThemeResource ClashDividerBrush}" StrokeThickness="1" Opacity="0.55"/>
+            <Line x:Name="GridLine2" Stroke="{ThemeResource ClashDividerBrush}" StrokeThickness="1" Opacity="0.55"/>
+            <Line x:Name="GridLine3" Stroke="{ThemeResource ClashDividerBrush}" StrokeThickness="1" Opacity="0.55"/>
+            <Polyline x:Name="DownloadLine" Stroke="#FF3B9CFF" StrokeThickness="2" StrokeLineJoin="Round" Visibility="Collapsed"/>
+            <Polyline x:Name="UploadLine" Stroke="#FFE8A33D" StrokeThickness="2" StrokeLineJoin="Round" Visibility="Collapsed"/>
+        </Canvas>
+        <TextBlock
+            x:Name="ScaleText"
+            Text="0 B/s"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Margin="0,0,4,0"
+            Style="{StaticResource ClashCaptionTextStyle}"/>
+        <TextBlock
+            Text="最近约 30 秒"
+            HorizontalAlignment="Left"
+            VerticalAlignment="Bottom"
+            Style="{StaticResource ClashCaptionTextStyle}"/>
+    </Grid>
+</UserControl>

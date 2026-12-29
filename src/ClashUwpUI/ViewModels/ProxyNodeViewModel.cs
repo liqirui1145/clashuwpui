@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using Windows.UI;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Media;
 
 namespace ClashUwpUI.ViewModels
 {
@@ -13,6 +15,12 @@ namespace ClashUwpUI.ViewModels
         private bool _isCurrent;
         private bool _isAlive;
         private bool _isSelectable;
+
+        // 延迟配色：在深色与浅色主题下都保持足够对比度。
+        private static readonly SolidColorBrush GoodBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x2E, 0x9E, 0x4F));
+        private static readonly SolidColorBrush WarnBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xC7, 0x8A, 0x00));
+        private static readonly SolidColorBrush BadBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0xD3, 0x3B, 0x3B));
+        private static readonly SolidColorBrush MutedBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x8A, 0x8A, 0x8A));
 
         public ProxyNodeViewModel(string name, string type, int latency, bool isCurrent, bool isSelectable, bool isAlive = true)
         {
@@ -57,6 +65,7 @@ namespace ClashUwpUI.ViewModels
                 _latency = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(LatencyText));
+                OnPropertyChanged(nameof(LatencyBrush));
                 OnPropertyChanged(nameof(Subtitle));
             }
         }
@@ -104,6 +113,13 @@ namespace ClashUwpUI.ViewModels
                 return _latency == 0 ? "超时" : "—";
             }
         }
+
+        /// <summary>节点卡片上的延迟文字颜色（&lt;=200ms 绿、&lt;=500ms 琥珀、更高/超时为红、未测试为灰）。</summary>
+        public SolidColorBrush LatencyBrush => _latency == 0
+            ? BadBrush
+            : _latency < 0
+                ? MutedBrush
+                : _latency <= 200 ? GoodBrush : _latency <= 500 ? WarnBrush : BadBrush;
 
         /// <summary>供列表项辅助技术朗读与次级信息展示。</summary>
         public string Subtitle => _type + " · " + LatencyText;

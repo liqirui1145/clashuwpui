@@ -135,8 +135,14 @@
       <DependentUpon>SettingRow.xaml</DependentUpon>
     </Compile>
     <Compile Include="Controls\ListItemAccessibility.cs" />
+    <Compile Include="Controls\TrafficChart.xaml.cs">
+      <DependentUpon>TrafficChart.xaml</DependentUpon>
+    </Compile>
     <Compile Include="Pages\ProxyNodesPage.xaml.cs">
       <DependentUpon>ProxyNodesPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\HomePage.xaml.cs">
+      <DependentUpon>HomePage.xaml</DependentUpon>
     </Compile>
     <Compile Include="Pages\ModeSettingsPage.xaml.cs">
       <DependentUpon>ModeSettingsPage.xaml</DependentUpon>
@@ -171,7 +177,15 @@
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
+    <Page Include="Controls\TrafficChart.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
     <Page Include="Pages\ProxyNodesPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Pages\HomePage.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

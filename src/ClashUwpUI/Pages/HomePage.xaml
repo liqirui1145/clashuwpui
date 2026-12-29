@@ -1,0 +1,394 @@
+<Page
+    x:Class="ClashUwpUI.Pages.HomePage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:ClashUwpUI.Controls"
+    NavigationCacheMode="Required"
+    Background="{ThemeResource ClashWindowBackgroundBrush}">
+
+    <!--
+        “首页”仪表盘：参考 Clash Verge 的首页信息布局，用 UWP 原生卡片 + MDL2 图标重排：
+        当前配置 / 网络设置（系统代理 + TUN）/ 代理模式 / 运行状态 / 流量统计（自绘折线图）。
+        规范：UWP 布局与自适应 — https://learn.microsoft.com/en-us/windows/apps/design/layout/
+              Typography — https://learn.microsoft.com/en-us/windows/apps/design/typography/
+    -->
+    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup x:Name="PageWidthStates">
+                <VisualState x:Name="NarrowPage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="0"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="HomeBody.Padding" Value="16,16,16,16"/>
+                        <Setter Target="TopGrid.ColumnSpacing" Value="0"/>
+                        <Setter Target="TopGrid.RowSpacing" Value="12"/>
+                        <Setter Target="LeftColumn.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="RightColumn.(Grid.Row)" Value="1"/>
+                        <Setter Target="RightColumn.(Grid.Column)" Value="0"/>
+                        <Setter Target="RightColumn.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="StatsGrid.ColumnSpacing" Value="8"/>
+                        <Setter Target="StatsGrid.RowSpacing" Value="8"/>
+                        <!-- 窄屏：6 个统计块改成 2 列 × 3 行 -->
+                        <Setter Target="TileUploadSpeed.(Grid.Column)" Value="0"/>
+                        <Setter Target="TileUploadSpeed.(Grid.Row)" Value="0"/>
+                        <Setter Target="TileDownloadSpeed.(Grid.Column)" Value="1"/>
+                        <Setter Target="TileDownloadSpeed.(Grid.Row)" Value="0"/>
+                        <Setter Target="TileConnections.(Grid.Column)" Value="0"/>
+                        <Setter Target="TileConnections.(Grid.Row)" Value="1"/>
+                        <Setter Target="TileUploadTotal.(Grid.Column)" Value="1"/>
+                        <Setter Target="TileUploadTotal.(Grid.Row)" Value="1"/>
+                        <Setter Target="TileDownloadTotal.(Grid.Column)" Value="0"/>
+                        <Setter Target="TileDownloadTotal.(Grid.Row)" Value="2"/>
+                        <Setter Target="TileMemory.(Grid.Column)" Value="1"/>
+                        <Setter Target="TileMemory.(Grid.Row)" Value="2"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="MediumPage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="720"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="HomeBody.Padding" Value="24,24,24,24"/>
+                        <Setter Target="TopGrid.ColumnSpacing" Value="12"/>
+                        <Setter Target="TopGrid.RowSpacing" Value="0"/>
+                        <Setter Target="LeftColumn.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="RightColumn.(Grid.Row)" Value="0"/>
+                        <Setter Target="RightColumn.(Grid.Column)" Value="1"/>
+                        <Setter Target="RightColumn.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="StatsGrid.ColumnSpacing" Value="8"/>
+                        <Setter Target="StatsGrid.RowSpacing" Value="8"/>
+                    </VisualState.Setters>
+                </VisualState>
+                <VisualState x:Name="WidePage">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="1024"/>
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="HomeBody.Padding" Value="32,24,32,24"/>
+                        <Setter Target="TopGrid.ColumnSpacing" Value="12"/>
+                        <Setter Target="TopGrid.RowSpacing" Value="0"/>
+                        <Setter Target="LeftColumn.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="RightColumn.(Grid.Row)" Value="0"/>
+                        <Setter Target="RightColumn.(Grid.Column)" Value="1"/>
+                        <Setter Target="RightColumn.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="StatsGrid.ColumnSpacing" Value="8"/>
+                        <Setter Target="StatsGrid.RowSpacing" Value="8"/>
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            ZoomMode="Disabled">
+            <Grid x:Name="HomeBody" Padding="16,16,16,16">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="首页" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
+                        <TextBlock
+                            Text="Mihomo 内核实时概览：当前配置、网络接管方式、代理模式与流量统计。"
+                            Style="{StaticResource ClashCaptionTextStyle}"
+                            TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <!-- 上半区：左列（配置 + 网络设置）/ 右列（模式 + 运行状态）；窄屏单列堆叠。 -->
+                    <Grid x:Name="TopGrid" ColumnSpacing="12" RowSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <StackPanel x:Name="LeftColumn" Grid.Row="0" Grid.Column="0" Spacing="12">
+                            <!-- 当前配置卡片 -->
+                            <Border
+                                Padding="16"
+                                CornerRadius="2"
+                                Background="{ThemeResource ClashCardBackgroundBrush}"
+                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderThickness="1"
+                                AutomationProperties.Name="当前配置">
+                                <StackPanel Spacing="12">
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <Border Width="28" Height="28" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                                <TextBlock
+                                                    Text="&#xE896;"
+                                                    Style="{StaticResource ClashIconGlyphStyle}"
+                                                    HorizontalAlignment="Center"
+                                                    VerticalAlignment="Center"
+                                                    Foreground="{ThemeResource ClashAccentBrush}"
+                                                    AutomationProperties.AccessibilityView="Raw"/>
+                                            </Border>
+                                            <TextBlock
+                                                Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
+                                                Style="{StaticResource ClashSubtitleTextStyle}"
+                                                TextWrapping="Wrap"
+                                                VerticalAlignment="Center"
+                                                AutomationProperties.HeadingLevel="Level2"/>
+                                        </StackPanel>
+                                        <Border Grid.Column="1" Padding="8,2,8,2" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}" VerticalAlignment="Center">
+                                            <TextBlock Text="当前配置" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        </Border>
+                                    </Grid>
+                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                                    <Grid RowSpacing="8" ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="当前节点" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.SelectedGroupNowText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="策略组" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.SelectedGroupNameText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="内核版本" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.CoreVersionText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 网络设置卡片 -->
+                            <Border
+                                Padding="16,12,16,12"
+                                CornerRadius="2"
+                                Background="{ThemeResource ClashCardBackgroundBrush}"
+                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderThickness="1"
+                                AutomationProperties.Name="网络设置">
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="网络设置" Style="{StaticResource ClashSubtitleTextStyle}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="Level2"/>
+                                    <Grid ColumnSpacing="12" Padding="0,8,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="系统代理" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                            <TextBlock Text="写入当前用户 WinINET 代理设置（HKCU）" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            x:Name="SystemProxyToggle"
+                                            Style="{StaticResource ClashToggleSwitchStyle}"
+                                            IsOn="{x:Bind ViewModel.SystemProxyEnabled, Mode=OneWay}"
+                                            OnContent="开启"
+                                            OffContent="关闭"
+                                            Toggled="SystemProxyToggle_Toggled"
+                                            AutomationProperties.Name="系统代理总开关"
+                                            AutomationProperties.HelpText="写入当前用户 WinINET 系统代理，指向 Mihomo 混合端口"/>
+                                    </Grid>
+                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                                    <Grid ColumnSpacing="12" Padding="0,8,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="TUN 模式" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                            <TextBlock Text="虚拟网卡接管整机流量；启用需管理员权限（UAC）" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <ToggleSwitch
+                                            Grid.Column="1"
+                                            x:Name="TunToggle"
+                                            Style="{StaticResource ClashToggleSwitchStyle}"
+                                            IsOn="{x:Bind ViewModel.TunEnabled, Mode=OneWay}"
+                                            OnContent="开启"
+                                            OffContent="关闭"
+                                            Toggled="TunToggle_Toggled"
+                                            AutomationProperties.Name="TUN 模式"/>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel x:Name="RightColumn" Grid.Row="0" Grid.Column="1" Spacing="12">
+                            <!-- 代理模式卡片 -->
+                            <Border
+                                Padding="16,12,16,12"
+                                CornerRadius="2"
+                                Background="{ThemeResource ClashCardBackgroundBrush}"
+                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderThickness="1"
+                                AutomationProperties.Name="代理模式">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="代理模式" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                                    <Grid ColumnSpacing="8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <RadioButton
+                                            x:Name="RuleModeButton"
+                                            Grid.Column="0"
+                                            GroupName="HomeModeGroup"
+                                            Content="规则"
+                                            Tag="0"
+                                            IsChecked="{x:Bind ViewModel.IsRuleMode, Mode=OneWay}"
+                                            Checked="ModeButton_Checked"
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="Rule 规则模式"/>
+                                        <RadioButton
+                                            Grid.Column="1"
+                                            GroupName="HomeModeGroup"
+                                            Content="全局"
+                                            Tag="1"
+                                            IsChecked="{x:Bind ViewModel.IsGlobalMode, Mode=OneWay}"
+                                            Checked="ModeButton_Checked"
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="Global 全局模式"/>
+                                        <RadioButton
+                                            Grid.Column="2"
+                                            GroupName="HomeModeGroup"
+                                            Content="直连"
+                                            Tag="2"
+                                            IsChecked="{x:Bind ViewModel.IsDirectMode, Mode=OneWay}"
+                                            Checked="ModeButton_Checked"
+                                            HorizontalAlignment="Stretch"
+                                            AutomationProperties.Name="Direct 直连模式"/>
+                                    </Grid>
+                                    <TextBlock Text="{x:Bind ViewModel.ModeSummaryText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- 运行状态卡片 -->
+                            <Border
+                                Padding="16,12,16,12"
+                                CornerRadius="2"
+                                Background="{ThemeResource ClashCardBackgroundBrush}"
+                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderThickness="1"
+                                AutomationProperties.Name="运行状态">
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="运行状态" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="内核状态" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.BackendStatusDetailText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <Grid ColumnSpacing="12">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="TUN 状态" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                            <TextBlock Text="{x:Bind ViewModel.TunSummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Spacing="2">
+                                            <TextBlock Text="规则数" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                            <TextBlock Text="{x:Bind ViewModel.RuleCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 流量统计卡片 -->
+                    <Border
+                        Padding="16"
+                        CornerRadius="2"
+                        Background="{ThemeResource ClashCardBackgroundBrush}"
+                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderThickness="1"
+                        AutomationProperties.Name="流量统计">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="流量统计" Style="{StaticResource ClashSubtitleTextStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="8" Height="8" Fill="#FFE8A33D" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                                        <TextBlock Text="上传" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="8" Height="8" Fill="#FF3B9CFF" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                                        <TextBlock Text="下载" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Grid>
+
+                            <controls:TrafficChart x:Name="TrafficChartControl"/>
+
+                            <Grid x:Name="StatsGrid" ColumnSpacing="8" RowSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <Border x:Name="TileUploadSpeed" Grid.Row="0" Grid.Column="0" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="上传速度" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.UploadSpeedText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="TileDownloadSpeed" Grid.Row="0" Grid.Column="1" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="下载速度" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.DownloadSpeedText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="TileConnections" Grid.Row="0" Grid.Column="2" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="活动连接" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.ConnectionCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="TileUploadTotal" Grid.Row="1" Grid.Column="0" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="上传量" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.UploadTotalText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="TileDownloadTotal" Grid.Row="1" Grid.Column="1" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="下载量" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.DownloadTotalText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                                <Border x:Name="TileMemory" Grid.Row="1" Grid.Column="2" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="内核内存" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.MemoryUsageText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <TextBlock
+                                Text="速率由后台对 Mihomo /connections 累计字节数差分得到，窗口约 30 秒；关闭连接或重启内核后计数会重置。"
+                                Style="{StaticResource ClashCaptionTextStyle}"
+                                TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="{x:Bind ViewModel.AppVersionText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" HorizontalAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>

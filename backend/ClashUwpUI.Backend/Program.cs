@@ -139,6 +139,12 @@ internal sealed class BackendHost
     private int _connectionCount;
     private long _uploadTotal;
     private long _downloadTotal;
+    private long _uploadSpeed;
+    private long _downloadSpeed;
+    private long _memoryUsage;
+    private DateTime _lastTrafficSampleUtc = DateTime.MinValue;
+    private long _lastUploadSample;
+    private long _lastDownloadSample;
     private DateTime _lastRulesUtc = DateTime.MinValue;
     private DateTime _lastConnectionsUtc = DateTime.MinValue;
 
@@ -802,6 +808,10 @@ internal sealed class BackendHost
         _error = "";
         _coreVersion = "";
         _latencies.Clear();
+        _uploadSpeed = 0;
+        _downloadSpeed = 0;
+        _memoryUsage = 0;
+        _lastTrafficSampleUtc = DateTime.MinValue;
         _lastRulesUtc = DateTime.MinValue;
         _lastConnectionsUtc = DateTime.MinValue;
 
@@ -1239,6 +1249,31 @@ internal sealed class BackendHost
     {
         _uploadTotal = root.TryGetProperty("uploadTotal", out var up) && up.TryGetInt64(out var u) ? u : 0;
         _downloadTotal = root.TryGetProperty("downloadTotal", out var down) && down.TryGetInt64(out var d) ? d : 0;
+        _memoryUsage = root.TryGetProperty("memory", out var mem) && mem.TryGetInt64(out var m) ? m : 0;
+
+        // 由 /connections 的累计字节数差分出实时速率（约每 0.9 秒采样一次）。
+        var sampleNow = DateTime.UtcNow;
+        if (_lastTrafficSampleUtc == DateTime.MinValue)
+        {
+            _lastTrafficSampleUtc = sampleNow;
+            _lastUploadSample = _uploadTotal;
+            _lastDownloadSample = _downloadTotal;
+        }
+        else
+        {
+            double elapsed = (sampleNow - _lastTrafficSampleUtc).TotalSeconds;
+            if (elapsed >= 0.25)
+            {
+                long deltaUp = _uploadTotal >= _lastUploadSample ? _uploadTotal - _lastUploadSample : 0;
+                long deltaDown = _downloadTotal >= _lastDownloadSample ? _downloadTotal - _lastDownloadSample : 0;
+                _uploadSpeed = (long)(deltaUp / elapsed);
+                _downloadSpeed = (long)(deltaDown / elapsed);
+                _lastUploadSample = _uploadTotal;
+                _lastDownloadSample = _downloadTotal;
+                _lastTrafficSampleUtc = sampleNow;
+            }
+        }
+
         if (!root.TryGetProperty("connections", out var conns) || conns.ValueKind != JsonValueKind.Array)
         {
             _connections = new List<ConnectionState>();
@@ -1936,6 +1971,10 @@ internal sealed class BackendHost
                 connection_count = _connectionCount,
                 upload_total = _uploadTotal,
                 download_total = _downloadTotal,
+                upload_speed = _uploadSpeed,
+                download_speed = _downloadSpeed,
+                // 优先使用 mihomo 进程实际工作集；控制器偶尔不返回 memory 字段时也能显示。
+                memory_usage = _core != null && !_core.HasExited ? _core.WorkingSet64 : _memoryUsage,
                 logs = logSnapshot
             };
 
