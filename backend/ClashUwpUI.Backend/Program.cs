@@ -154,7 +154,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.7.5";
+    private const string AppVersion = "1.7.6";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -461,6 +461,8 @@ internal sealed class BackendHost
 
                     _tray?.Dispose();
                     _tray = null;
+                    // 托盘“退出”同时结束 UWP 主窗口，避免留下停在“已停止”的界面。
+                    CloseUiProcesses();
                     return;
                 }
                 await TickCoreAsync();
@@ -682,6 +684,83 @@ internal sealed class BackendHost
         try { _mutex?.ReleaseMutex(); } catch { }
         try { _mutex?.Dispose(); } catch { }
         _mutex = null;
+    }
+
+    /// <summary>退出时结束 UWP 主窗口/主程序进程（ClashUwpUI.exe），不触及后端自身。</summary>
+    private void CloseUiProcesses()
+    {
+        Process[] procs;
+        try
+        {
+            procs = Process.GetProcessesByName("ClashUwpUI");
+        }
+        catch
+        {
+            return;
+        }
+        if (procs.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var p in procs)
+        {
+            try
+            {
+                if (!p.HasExited)
+                {
+                    p.CloseMainWindow();
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        // 给 UWP 窗口一次优雅关闭的机会；超时后直接结束主程序进程。
+        var deadline = DateTime.UtcNow.AddMilliseconds(1500);
+        while (DateTime.UtcNow < deadline)
+        {
+            bool anyAlive = false;
+            foreach (var p in procs)
+            {
+                try
+                {
+                    if (!p.HasExited)
+                    {
+                        anyAlive = true;
+                        break;
+                    }
+                }
+                catch
+                {
+                }
+            }
+            if (!anyAlive)
+            {
+                break;
+            }
+            Thread.Sleep(150);
+        }
+
+        foreach (var p in procs)
+        {
+            try
+            {
+                if (!p.HasExited)
+                {
+                    p.Kill();
+                }
+            }
+            catch
+            {
+            }
+        }
+        foreach (var p in procs)
+        {
+            try { p.Dispose(); } catch { }
+        }
+        Log("info", "已关闭 UWP 主窗口/主程序进程。");
     }
 
     private void StartTray()
@@ -1745,6 +1824,12 @@ internal sealed class BackendHost
 
             case "launch_steampp":
                 HandleLaunchSteamPp();
+                break;
+
+            case "set_quick_tools_hidden":
+                _settings.QuickToolsHidden = GetBool(root, "hidden", true);
+                SaveSettings();
+                Log("info", _settings.QuickToolsHidden ? "已从设置页隐藏“快捷工具”入口。" : "已恢复设置页“快捷工具”入口。");
                 break;
 
             case "import_profile_url":
@@ -3370,6 +3455,7 @@ internal sealed class BackendHost
                 },
                 mode = _settings.Mode,
                 system_proxy_enabled = _settings.SystemProxyEnabled,
+                quick_tools_hidden = _settings.QuickToolsHidden,
                 settings = new
                 {
                     mixed_port = _settings.MixedPort,

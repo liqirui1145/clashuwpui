@@ -51,6 +51,7 @@ namespace ClashUwpUI.ViewModels
 
         private int _selectedModeIndex;
         private bool _systemProxyEnabled;
+        private bool _quickToolsHidden;
         private int _selectedGroupIndex = -1;
         private ProfileViewModel _selectedProfile;
 
@@ -108,7 +109,7 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.7.5";
+        private string _appVersionShort = "v1.7.6";
 
         // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
         private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
@@ -508,6 +509,7 @@ namespace ClashUwpUI.ViewModels
                 ApplyRules(state);
                 ApplyConnections(state);
                 ApplySettingsFields(state);
+                ApplyQuickTools(state);
                 ApplyLogs(state);
                 ApplyInfoCards(state);
                 ApplyPurity(state);
@@ -777,6 +779,13 @@ namespace ClashUwpUI.ViewModels
             TunStackIndex = TunStackToIndex(state.TunStack);
         }
 
+        private void ApplyQuickTools(BackendState state)
+        {
+            if (_quickToolsHidden == state.QuickToolsHidden) return;
+            _quickToolsHidden = state.QuickToolsHidden;
+            OnPropertyChanged(nameof(QuickToolsVisibility));
+        }
+
         private void ApplyLogs(BackendState state)
         {
             if (DateTime.UtcNow < _ignoreLogsUntilUtc) return;
@@ -857,7 +866,7 @@ namespace ClashUwpUI.ViewModels
             OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
             RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
             AutostartEnabled = sys.Autostart;
-                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.7.5" : "v" + sys.AppVersion;
+                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.7.6" : "v" + sys.AppVersion;
         }
 
         private static string FormatCoreDisplayVersion(string raw)
@@ -1208,6 +1217,18 @@ namespace ClashUwpUI.ViewModels
         {
             AppendUiLog("正在尝试启动 Steam++（Watt Toolkit）…未安装时将打开官网 steampp.net。");
             await SendCommandAsync(CreateCommand("launch_steampp"));
+        }
+
+        public Visibility QuickToolsVisibility => _quickToolsHidden ? Visibility.Collapsed : Visibility.Visible;
+
+        public async void HideQuickTools()
+        {
+            _quickToolsHidden = true;
+            OnPropertyChanged(nameof(QuickToolsVisibility));
+            AppendUiLog("已从设置页隐藏“快捷工具”入口（如需恢复，把 settings.json 的 QuickToolsHidden 改为 false 后重启应用）。");
+            var cmd = CreateCommand("set_quick_tools_hidden");
+            cmd.Add("hidden", JsonValue.CreateBooleanValue(true));
+            await SendCommandAsync(cmd);
         }
 
         // ------------------------- 内部工具 -------------------------

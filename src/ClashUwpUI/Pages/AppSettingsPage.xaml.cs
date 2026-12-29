@@ -68,5 +68,10 @@ namespace ClashUwpUI.Pages
         {
             ViewModel.LaunchSteamPp();
         }
+
+        private void HideQuickTools_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.HideQuickTools();
+        }
     }
 }

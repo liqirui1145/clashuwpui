@@ -20,6 +20,13 @@ namespace ClashUwpUI.Controls
                 typeof(SettingRow),
                 new PropertyMetadata(string.Empty));
 
+        public static readonly DependencyProperty Description2Property =
+            DependencyProperty.Register(
+                nameof(Description2),
+                typeof(string),
+                typeof(SettingRow),
+                new PropertyMetadata(string.Empty, OnDescription2Changed));
+
         public static readonly DependencyProperty GlyphProperty =
             DependencyProperty.Register(
                 nameof(Glyph),
@@ -49,6 +56,26 @@ namespace ClashUwpUI.Controls
         private void OnRowLoaded(object sender, RoutedEventArgs e)
         {
             UpdateLayoutMode(ActualWidth);
+            UpdateDescription2(Description2);
+        }
+
+        private static void OnDescription2Changed(DependencyObject d, DependencyPropertyChangedEventArgs e)
+        {
+            if (d is SettingRow row)
+            {
+                row.UpdateDescription2(e.NewValue as string);
+            }
+        }
+
+        private void UpdateDescription2(string text)
+        {
+            if (Description2Text == null)
+            {
+                return;
+            }
+
+            Description2Text.Text = text ?? string.Empty;
+            Description2Text.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
         }
 
         /// <summary>
@@ -76,6 +103,12 @@ namespace ClashUwpUI.Controls
         {
             get => (string)GetValue(DescriptionProperty);
             set => SetValue(DescriptionProperty, value);
+        }
+
+        public string Description2
+        {
+            get => (string)GetValue(Description2Property);
+            set => SetValue(Description2Property, value);
         }
 
         public string Glyph

@@ -17,6 +17,7 @@ namespace ClashUwpUI.Services
 
         public string Mode { get; set; } = "rule";
         public bool SystemProxyEnabled { get; set; }
+        public bool QuickToolsHidden { get; set; }
         public bool TunEnabled { get; set; }
         public string TunStack { get; set; } = "gvisor";
 
@@ -78,6 +79,7 @@ namespace ClashUwpUI.Services
 
                 result.Mode = Str(root, "mode", "rule").ToLowerInvariant();
                 result.SystemProxyEnabled = Bool(root, "system_proxy_enabled", false);
+                result.QuickToolsHidden = Bool(root, "quick_tools_hidden", false);
                 result.ActiveProfileId = Str(root, "active_profile_id", "");
                 result.SelectedGroup = Str(root, "selected_group", "");
 

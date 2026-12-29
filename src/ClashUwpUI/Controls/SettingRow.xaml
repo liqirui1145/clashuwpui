@@ -51,6 +51,11 @@
                 <TextBlock
                     Text="{x:Bind Description, Mode=OneWay}"
                     Style="{StaticResource ClashCaptionTextStyle}"/>
+                <TextBlock
+                    x:Name="Description2Text"
+                    TextWrapping="Wrap"
+                    Style="{StaticResource ClashCaptionTextStyle}"
+                    Visibility="Collapsed"/>
             </StackPanel>
 
             <ContentPresenter

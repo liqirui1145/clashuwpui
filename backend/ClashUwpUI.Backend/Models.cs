@@ -19,6 +19,7 @@ public sealed class AppSettings
     public bool SystemProxyEnabled { get; set; } = false;
     public bool TunEnabled { get; set; } = false;
     public string TunStack { get; set; } = "gvisor";
+    public bool QuickToolsHidden { get; set; } = false;
 
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }
