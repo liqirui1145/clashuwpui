@@ -1,0 +1,151 @@
+<Page
+    x:Class="ClashUwpUI.Pages.AboutPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    NavigationCacheMode="Disabled"
+    Background="{ThemeResource ClashWindowBackgroundBrush}">
+
+    <Grid Background="{ThemeResource ClashWindowBackgroundBrush}">
+        <ScrollViewer
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalContentAlignment="Stretch"
+            VerticalContentAlignment="Stretch"
+            ZoomMode="Disabled">
+            <Grid Padding="24,24,24,24">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="关于" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
+
+                    <!-- 应用信息 -->
+                    <Border
+                        Padding="16"
+                        CornerRadius="0"
+                        Background="{ThemeResource ClashCardBackgroundBrush}"
+                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderThickness="1"
+                        AutomationProperties.Name="应用信息">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border Width="28" Height="28" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                        <TextBlock
+                                            Text="&#xE946;"
+                                            Style="{StaticResource ClashIconGlyphStyle}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource ClashAccentBrush}"
+                                            AutomationProperties.AccessibilityView="Raw"/>
+                                    </Border>
+                                    <TextBlock Text="ClashUwpUI" Style="{StaticResource ClashSubtitleTextStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
+                                </StackPanel>
+                                <Border Grid.Column="1" Padding="8,2,8,2" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" VerticalAlignment="Center">
+                                    <TextBlock Text="{x:Bind ViewModel.AppVersionShortText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                </Border>
+                            </Grid>
+                            <TextBlock Text="Windows 10 原生 UWP 前端 + Mihomo 内核的代理管理器。" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                            <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                            <Grid RowSpacing="8" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="应用版本" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.AppVersionShortText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="界面框架" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="UWP · XAML · C#（最低 Windows 10 1709 / 16299，x64）" Style="{StaticResource ClashBodyTextStyle}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="代理内核" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="MetaCubeX mihomo v1.19.36（随包分发）" Style="{StaticResource ClashBodyTextStyle}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="后台宿主" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text=".NET 10 · 自包含单文件裁剪（约 16 MB）" Style="{StaticResource ClashBodyTextStyle}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="系统要求" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="Windows 10 1709 及以上 · x64" Style="{StaticResource ClashBodyTextStyle}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="开源许可" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}"/>
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="GPL-3.0" Style="{StaticResource ClashBodyTextStyle}" HorizontalAlignment="Right" TextAlignment="Right"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 项目与反馈 -->
+                    <Border
+                        Padding="16"
+                        CornerRadius="0"
+                        Background="{ThemeResource ClashCardBackgroundBrush}"
+                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderThickness="1"
+                        AutomationProperties.Name="项目与反馈">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="项目与反馈" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                            <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                            <Grid RowSpacing="10" ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="GitHub 仓库" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}" VerticalAlignment="Top"/>
+                                <HyperlinkButton Grid.Row="0" Grid.Column="1" NavigateUri="https://github.com/liqirui1145/clashuwpui" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="打开 GitHub 仓库">
+                                    <TextBlock Text="https://github.com/liqirui1145/clashuwpui" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashAccentBrush}" TextWrapping="Wrap"/>
+                                </HyperlinkButton>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="发行版" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}" VerticalAlignment="Top"/>
+                                <HyperlinkButton Grid.Row="1" Grid.Column="1" NavigateUri="https://github.com/liqirui1145/clashuwpui/releases" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="打开发行版页面">
+                                    <TextBlock Text="https://github.com/liqirui1145/clashuwpui/releases" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashAccentBrush}" TextWrapping="Wrap"/>
+                                </HyperlinkButton>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="问题反馈" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}" VerticalAlignment="Top"/>
+                                <HyperlinkButton Grid.Row="2" Grid.Column="1" NavigateUri="https://github.com/liqirui1145/clashuwpui/issues" Padding="0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" AutomationProperties.Name="打开问题反馈页面">
+                                    <TextBlock Text="https://github.com/liqirui1145/clashuwpui/issues" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashAccentBrush}" TextWrapping="Wrap"/>
+                                </HyperlinkButton>
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <Button Style="{StaticResource ClashButtonStyle}" Click="CopyRepository_Click" AutomationProperties.Name="复制仓库地址">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8C8;" FontSize="14"/>
+                                        <TextBlock Text="复制仓库地址" Style="{StaticResource ClashBodyTextStyle}"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock x:Name="CopyHint" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 数据来源与声明 -->
+                    <Border
+                        Padding="16"
+                        CornerRadius="0"
+                        Background="{ThemeResource ClashCardBackgroundBrush}"
+                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderThickness="1"
+                        AutomationProperties.Name="数据来源与声明">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="数据来源与声明" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                            <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="• IP 信息：ipwho.is（经 Mihomo 混合端口出站查询，失败时回退直连）。" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                <TextBlock Text="• IP 纯净度检测：本地多源评估——ipwho.is、ip-api.com、proxycheck.io、Google DoH DNSBL（Spamhaus、SpamCop、DroneBL、S5H）、RIPE NCC RIPEstat。评分口径参考 cleanip.io/scoring 的等级线与评分思路，并非 CleanIP 官方分数，不调用其私有数据。" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                <TextBlock Text="• 第三方组件：Mihomo（GPL-3.0）、Wintun 0.14.1（WireGuard LLC Prebuilt Binaries License）、YamlDotNet 等；完整许可见仓库 LICENSE 与 THIRD-PARTY-NOTICES.md。" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                <TextBlock Text="• 本项目的界面与代码在 AI 辅助下开发。" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="ClashUwpUI · 2026" Style="{StaticResource ClashCaptionTextStyle}" HorizontalAlignment="Right"/>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+    </Grid>
+</Page>

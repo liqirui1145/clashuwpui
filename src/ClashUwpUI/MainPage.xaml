@@ -96,6 +96,11 @@
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE713;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="AboutNavItem" Content="关于" Tag="about">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE946;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
 
             <NavigationView.Content>

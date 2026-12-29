@@ -132,10 +132,6 @@
                 <StackPanel Spacing="12">
                     <StackPanel Spacing="4">
                         <TextBlock Text="首页" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
-                        <TextBlock
-                            Text="Mihomo 内核实时概览：当前配置、网络接管、代理模式、流量统计、出口 IP 纯净度与系统状态。"
-                            Style="{StaticResource ClashCaptionTextStyle}"
-                            TextWrapping="Wrap"/>
                     </StackPanel>
 
                     <!-- 上半区：逐行配对，左右同高；窄屏单列堆叠。 -->
@@ -458,7 +454,6 @@
                                 <TextBlock Text="{x:Bind ViewModel.PurityCoverageText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
                                 <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PurityCheckedText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" TextWrapping="Wrap"/>
                             </Grid>
-                            <TextBlock Text="本地多源评估：按网络类型起评，仅对有效的匿名标记、滥用风险分、DNSBL 命中、RPKI 无效及来源国家分歧扣分；未命中或未取到证据不虚加干净分。等级线（A+≥91 / A≥81 / B≥66 / C≥46 / D≥21 / F）与评分思路参考 cleanip.io/scoring，本应用展示的是本地计算分，并非 CleanIP 官方分数。" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
                         </StackPanel>
                     </Border>
 
@@ -680,10 +675,6 @@
                                     <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.IpRefreshText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.IpFooterText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
-                                <TextBlock
-                                    Text="经 Mihomo 混合端口出站查询 ipwho.is；IP 默认打码，5 分钟自动刷新。"
-                                    Style="{StaticResource ClashCaptionTextStyle}"
-                                    TextWrapping="Wrap"/>
                             </StackPanel>
                         </Border>
 
@@ -797,7 +788,6 @@
                         </StackPanel>
                     </Grid>
 
-                    <TextBlock Text="{x:Bind ViewModel.AppVersionText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" HorizontalAlignment="Right"/>
                 </StackPanel>
             </Grid>
         </ScrollViewer>

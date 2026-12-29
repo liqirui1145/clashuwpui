@@ -108,6 +108,9 @@ namespace ClashUwpUI
                 case "settings":
                     pageType = typeof(AppSettingsPage);
                     break;
+                case "about":
+                    pageType = typeof(AboutPage);
+                    break;
                 default:
                     pageType = typeof(ProxyNodesPage);
                     break;
