@@ -24,10 +24,18 @@
                         <Setter Target="HomeBody.Padding" Value="16,16,16,16"/>
                         <Setter Target="TopGrid.ColumnSpacing" Value="0"/>
                         <Setter Target="TopGrid.RowSpacing" Value="12"/>
-                        <Setter Target="LeftColumn.(Grid.ColumnSpan)" Value="2"/>
-                        <Setter Target="RightColumn.(Grid.Row)" Value="1"/>
-                        <Setter Target="RightColumn.(Grid.Column)" Value="0"/>
-                        <Setter Target="RightColumn.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="ProfileCard.(Grid.Row)" Value="0"/>
+                        <Setter Target="ProfileCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="ProfileCard.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="ModeCard.(Grid.Row)" Value="1"/>
+                        <Setter Target="ModeCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="ModeCard.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="NetworkCard.(Grid.Row)" Value="2"/>
+                        <Setter Target="NetworkCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="NetworkCard.(Grid.ColumnSpan)" Value="2"/>
+                        <Setter Target="StatusCard.(Grid.Row)" Value="3"/>
+                        <Setter Target="StatusCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="StatusCard.(Grid.ColumnSpan)" Value="2"/>
                         <Setter Target="StatsGrid.ColumnSpacing" Value="8"/>
                         <Setter Target="StatsGrid.RowSpacing" Value="8"/>
                         <!-- 窄屏：6 个统计块改成 2 列 × 3 行 -->
@@ -58,11 +66,19 @@
                     <VisualState.Setters>
                         <Setter Target="HomeBody.Padding" Value="24,24,24,24"/>
                         <Setter Target="TopGrid.ColumnSpacing" Value="12"/>
-                        <Setter Target="TopGrid.RowSpacing" Value="0"/>
-                        <Setter Target="LeftColumn.(Grid.ColumnSpan)" Value="1"/>
-                        <Setter Target="RightColumn.(Grid.Row)" Value="0"/>
-                        <Setter Target="RightColumn.(Grid.Column)" Value="1"/>
-                        <Setter Target="RightColumn.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="TopGrid.RowSpacing" Value="12"/>
+                        <Setter Target="ProfileCard.(Grid.Row)" Value="0"/>
+                        <Setter Target="ProfileCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="ProfileCard.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="ModeCard.(Grid.Row)" Value="0"/>
+                        <Setter Target="ModeCard.(Grid.Column)" Value="1"/>
+                        <Setter Target="ModeCard.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="NetworkCard.(Grid.Row)" Value="1"/>
+                        <Setter Target="NetworkCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="NetworkCard.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="StatusCard.(Grid.Row)" Value="1"/>
+                        <Setter Target="StatusCard.(Grid.Column)" Value="1"/>
+                        <Setter Target="StatusCard.(Grid.ColumnSpan)" Value="1"/>
                         <Setter Target="StatsGrid.ColumnSpacing" Value="8"/>
                         <Setter Target="StatsGrid.RowSpacing" Value="8"/>
                         <Setter Target="InfoGrid.ColumnSpacing" Value="12"/>
@@ -80,11 +96,19 @@
                     <VisualState.Setters>
                         <Setter Target="HomeBody.Padding" Value="32,24,32,24"/>
                         <Setter Target="TopGrid.ColumnSpacing" Value="12"/>
-                        <Setter Target="TopGrid.RowSpacing" Value="0"/>
-                        <Setter Target="LeftColumn.(Grid.ColumnSpan)" Value="1"/>
-                        <Setter Target="RightColumn.(Grid.Row)" Value="0"/>
-                        <Setter Target="RightColumn.(Grid.Column)" Value="1"/>
-                        <Setter Target="RightColumn.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="TopGrid.RowSpacing" Value="12"/>
+                        <Setter Target="ProfileCard.(Grid.Row)" Value="0"/>
+                        <Setter Target="ProfileCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="ProfileCard.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="ModeCard.(Grid.Row)" Value="0"/>
+                        <Setter Target="ModeCard.(Grid.Column)" Value="1"/>
+                        <Setter Target="ModeCard.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="NetworkCard.(Grid.Row)" Value="1"/>
+                        <Setter Target="NetworkCard.(Grid.Column)" Value="0"/>
+                        <Setter Target="NetworkCard.(Grid.ColumnSpan)" Value="1"/>
+                        <Setter Target="StatusCard.(Grid.Row)" Value="1"/>
+                        <Setter Target="StatusCard.(Grid.Column)" Value="1"/>
+                        <Setter Target="StatusCard.(Grid.ColumnSpan)" Value="1"/>
                         <Setter Target="StatsGrid.ColumnSpacing" Value="8"/>
                         <Setter Target="StatsGrid.RowSpacing" Value="8"/>
                         <Setter Target="InfoGrid.ColumnSpacing" Value="12"/>
@@ -109,12 +133,12 @@
                     <StackPanel Spacing="4">
                         <TextBlock Text="首页" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
                         <TextBlock
-                            Text="Mihomo 内核实时概览：当前配置、网络接管方式、代理模式、流量统计、出口 IP 与系统状态。"
+                            Text="Mihomo 内核实时概览：当前配置、网络接管、代理模式、流量统计、出口 IP 纯净度与系统状态。"
                             Style="{StaticResource ClashCaptionTextStyle}"
                             TextWrapping="Wrap"/>
                     </StackPanel>
 
-                    <!-- 上半区：左列（配置 + 网络设置）/ 右列（模式 + 运行状态）；窄屏单列堆叠。 -->
+                    <!-- 上半区：逐行配对，左右同高；窄屏单列堆叠。 -->
                     <Grid x:Name="TopGrid" ColumnSpacing="12" RowSpacing="12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -125,312 +149,318 @@
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <StackPanel x:Name="LeftColumn" Grid.Row="0" Grid.Column="0" Spacing="12">
-                            <!-- 当前配置卡片 -->
-                            <Border
-                                Padding="16"
-                                CornerRadius="0"
-                                Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
-                                BorderThickness="1"
-                                AutomationProperties.Name="当前配置">
-                                <StackPanel Spacing="12">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Border Width="28" Height="28" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
-                                                <TextBlock
-                                                    Text="&#xE896;"
-                                                    Style="{StaticResource ClashIconGlyphStyle}"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    Foreground="{ThemeResource ClashAccentBrush}"
-                                                    AutomationProperties.AccessibilityView="Raw"/>
-                                            </Border>
+                        <!-- 当前配置卡片 -->
+                        <Border
+                            x:Name="ProfileCard"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            Padding="16"
+                            CornerRadius="0"
+                            Background="{ThemeResource ClashCardBackgroundBrush}"
+                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderThickness="1"
+                            AutomationProperties.Name="当前配置">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                        <Border Width="28" Height="28" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                             <TextBlock
-                                                Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
-                                                Style="{StaticResource ClashSubtitleTextStyle}"
-                                                TextWrapping="Wrap"
+                                                Text="&#xE896;"
+                                                Style="{StaticResource ClashIconGlyphStyle}"
+                                                HorizontalAlignment="Center"
                                                 VerticalAlignment="Center"
-                                                AutomationProperties.HeadingLevel="Level2"/>
-                                        </StackPanel>
-                                        <Border Grid.Column="1" Padding="8,2,8,2" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" VerticalAlignment="Center">
-                                            <TextBlock Text="当前配置" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                                Foreground="{ThemeResource ClashAccentBrush}"
+                                                AutomationProperties.AccessibilityView="Raw"/>
                                         </Border>
-                                    </Grid>
-                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
-                                    <Grid RowSpacing="8" ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="当前节点" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
-                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.SelectedGroupNowText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="策略组" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.SelectedGroupNameText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="内核版本" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.CoreVersionText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- 网络设置卡片 -->
-                            <Border
-                                Padding="16,12,16,12"
-                                CornerRadius="0"
-                                Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
-                                BorderThickness="1"
-                                AutomationProperties.Name="网络设置">
-                                <StackPanel Spacing="4">
-                                    <TextBlock Text="网络设置" Style="{StaticResource ClashSubtitleTextStyle}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="Level2"/>
-                                    <Grid ColumnSpacing="12" Padding="0,8,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                                            <TextBlock Text="系统代理" Style="{StaticResource ClashBodyStrongTextStyle}"/>
-                                            <TextBlock Text="写入当前用户 WinINET 代理设置（HKCU）" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            x:Name="SystemProxyToggle"
-                                            Style="{StaticResource ClashToggleSwitchStyle}"
-                                            IsOn="{x:Bind ViewModel.SystemProxyEnabled, Mode=OneWay}"
-                                            OnContent="开启"
-                                            OffContent="关闭"
-                                            Toggled="SystemProxyToggle_Toggled"
-                                            AutomationProperties.Name="系统代理总开关"
-                                            AutomationProperties.HelpText="写入当前用户 WinINET 系统代理，指向 Mihomo 混合端口"/>
-                                    </Grid>
-                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
-                                    <Grid ColumnSpacing="12" Padding="0,8,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Spacing="2" VerticalAlignment="Center">
-                                            <TextBlock Text="TUN 模式" Style="{StaticResource ClashBodyStrongTextStyle}"/>
-                                            <TextBlock Text="虚拟网卡接管整机流量；启用需管理员权限（UAC）" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                        <ToggleSwitch
-                                            Grid.Column="1"
-                                            x:Name="TunToggle"
-                                            Style="{StaticResource ClashToggleSwitchStyle}"
-                                            IsOn="{x:Bind ViewModel.TunEnabled, Mode=OneWay}"
-                                            OnContent="开启"
-                                            OffContent="关闭"
-                                            Toggled="TunToggle_Toggled"
-                                            AutomationProperties.Name="TUN 模式"/>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- 运行状态卡片 -->
-                            <Border
-                                Padding="16,12,16,12"
-                                CornerRadius="0"
-                                Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
-                                BorderThickness="1"
-                                AutomationProperties.Name="运行状态">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="运行状态" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
-                                    <StackPanel Spacing="2">
-                                        <TextBlock Text="内核状态" Style="{StaticResource ClashCaptionTextStyle}"/>
-                                        <TextBlock Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
-                                        <TextBlock Text="{x:Bind ViewModel.BackendStatusDetailText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
-                                    </StackPanel>
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="TUN 状态" Style="{StaticResource ClashCaptionTextStyle}"/>
-                                            <TextBlock Text="{x:Bind ViewModel.TunSummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" Spacing="2">
-                                            <TextBlock Text="规则数" Style="{StaticResource ClashCaptionTextStyle}"/>
-                                            <TextBlock Text="{x:Bind ViewModel.RuleCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-                        </StackPanel>
-
-                        <StackPanel x:Name="RightColumn" Grid.Row="0" Grid.Column="1" Spacing="12">
-                            <!-- 代理模式卡片 -->
-                            <Border
-                                Padding="16,12,16,12"
-                                CornerRadius="0"
-                                Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
-                                BorderThickness="1"
-                                AutomationProperties.Name="代理模式">
-                                <StackPanel Spacing="8">
-                                    <TextBlock Text="代理模式" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <RadioButton
-                                            x:Name="RuleModeButton"
-                                            Grid.Column="0"
-                                            GroupName="HomeModeGroup"
-                                            Content="规则"
-                                            Tag="0"
-                                            IsChecked="{x:Bind ViewModel.IsRuleMode, Mode=OneWay}"
-                                            Checked="ModeButton_Checked"
-                                            HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Rule 规则模式"/>
-                                        <RadioButton
-                                            Grid.Column="1"
-                                            GroupName="HomeModeGroup"
-                                            Content="全局"
-                                            Tag="1"
-                                            IsChecked="{x:Bind ViewModel.IsGlobalMode, Mode=OneWay}"
-                                            Checked="ModeButton_Checked"
-                                            HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Global 全局模式"/>
-                                        <RadioButton
-                                            Grid.Column="2"
-                                            GroupName="HomeModeGroup"
-                                            Content="直连"
-                                            Tag="2"
-                                            IsChecked="{x:Bind ViewModel.IsDirectMode, Mode=OneWay}"
-                                            Checked="ModeButton_Checked"
-                                            HorizontalAlignment="Stretch"
-                                            AutomationProperties.Name="Direct 直连模式"/>
-                                    </Grid>
-                                    <TextBlock Text="{x:Bind ViewModel.ModeSummaryText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- 网络体检卡片（创新功能）：评分 + 逐项真实探测 + 一键修复 -->
-                            <Border
-                                Padding="16"
-                                CornerRadius="0"
-                                Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
-                                BorderThickness="1"
-                                AutomationProperties.Name="网络体检">
-                                <StackPanel Spacing="10">
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Border Width="28" Height="28" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
-                                                <TextBlock
-                                                    Text="&#xE73E;"
-                                                    Style="{StaticResource ClashIconGlyphStyle}"
-                                                    HorizontalAlignment="Center"
-                                                    VerticalAlignment="Center"
-                                                    Foreground="{ThemeResource ClashAccentBrush}"
-                                                    AutomationProperties.AccessibilityView="Raw"/>
-                                            </Border>
-                                            <TextBlock Text="网络体检" Style="{StaticResource ClashSubtitleTextStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
-                                        </StackPanel>
-                                        <Button
-                                            Grid.Column="1"
-                                            Style="{StaticResource ClashButtonStyle}"
-                                            Padding="8,4,8,4"
-                                            Click="HealthCheck_Click"
-                                            ToolTipService.ToolTip="重新体检"
-                                            AutomationProperties.Name="重新体检">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <FontIcon Glyph="&#xE72C;" FontSize="14"/>
-                                                <TextBlock Text="重新体检" Style="{StaticResource ClashBodyTextStyle}"/>
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
-                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
-
-                                    <Grid ColumnSpacing="12">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock
-                                                Text="{x:Bind ViewModel.HealthScoreText, Mode=OneWay}"
-                                                FontFamily="Segoe UI"
-                                                FontSize="76"
-                                                FontWeight="SemiBold"
-                                                LineHeight="84"
-                                                Foreground="{x:Bind ViewModel.HealthScoreBrush, Mode=OneWay}"
-                                                AutomationProperties.Name="健康评分"/>
-                                            <TextBlock Text="分" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,14"/>
-                                        </StackPanel>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                            <TextBlock Text="{x:Bind ViewModel.HealthVerdictText, Mode=OneWay}" Style="{StaticResource ClashSubtitleTextStyle}" HorizontalAlignment="Right"/>
-                                            <TextBlock Text="{x:Bind ViewModel.HealthCheckedText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" HorizontalAlignment="Right"/>
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
-
-                                    <ItemsControl ItemsSource="{x:Bind ViewModel.HealthItems}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:HealthItemViewModel">
-                                                <Grid ColumnSpacing="8" Padding="0,5,0,5">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="Auto"/>
-                                                        <ColumnDefinition Width="*"/>
-                                                    </Grid.ColumnDefinitions>
-                                                    <FontIcon Grid.Column="0" Glyph="{x:Bind StatusGlyph}" FontSize="12" Foreground="{x:Bind StatusBrush}" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="1" Text="{x:Bind Label}" Style="{StaticResource ClashBodyTextStyle}" Width="76" VerticalAlignment="Center"/>
-                                                    <TextBlock Grid.Column="2" Text="{x:Bind Detail}" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}" HorizontalAlignment="Right" TextAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Detail}"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-
-                                    <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
-
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Button
-                                            x:Name="HealthRepairButton"
-                                            Style="{StaticResource ClashButtonStyle}"
-                                            Click="HealthRepair_Click"
-                                            IsEnabled="{x:Bind ViewModel.CanRepairHealth, Mode=OneWay}"
-                                            AutomationProperties.Name="一键修复">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <FontIcon Glyph="&#xE90F;" FontSize="14"/>
-                                                <TextBlock Text="一键修复" Style="{StaticResource ClashBodyTextStyle}"/>
-                                            </StackPanel>
-                                        </Button>
                                         <TextBlock
-                                            Grid.Column="1"
-                                            Text="{x:Bind ViewModel.HealthHintText, Mode=OneWay}"
-                                            Style="{StaticResource ClashCaptionTextStyle}"
+                                            Text="{x:Bind ViewModel.ActiveProfileName, Mode=OneWay}"
+                                            Style="{StaticResource ClashSubtitleTextStyle}"
+                                            TextWrapping="Wrap"
                                             VerticalAlignment="Center"
-                                            HorizontalAlignment="Right"
-                                            TextAlignment="Right"
-                                            TextWrapping="Wrap"/>
-                                    </Grid>
+                                            AutomationProperties.HeadingLevel="Level2"/>
+                                    </StackPanel>
+                                    <Border Grid.Column="1" Padding="8,2,8,2" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" VerticalAlignment="Center">
+                                        <TextBlock Text="当前配置" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                    </Border>
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                                <Grid RowSpacing="8" ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="当前节点" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{x:Bind ViewModel.SelectedGroupNowText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="策略组" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{x:Bind ViewModel.SelectedGroupNameText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="内核版本" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{x:Bind ViewModel.CoreVersionText, Mode=OneWay}" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 代理模式卡片 -->
+                        <Border
+                            x:Name="ModeCard"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            Padding="16,12,16,12"
+                            CornerRadius="0"
+                            Background="{ThemeResource ClashCardBackgroundBrush}"
+                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderThickness="1"
+                            AutomationProperties.Name="代理模式">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="代理模式" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <RadioButton
+                                        x:Name="RuleModeButton"
+                                        Grid.Column="0"
+                                        GroupName="HomeModeGroup"
+                                        Content="规则"
+                                        Tag="0"
+                                        IsChecked="{x:Bind ViewModel.IsRuleMode, Mode=OneWay}"
+                                        Checked="ModeButton_Checked"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Rule 规则模式"/>
+                                    <RadioButton
+                                        Grid.Column="1"
+                                        GroupName="HomeModeGroup"
+                                        Content="全局"
+                                        Tag="1"
+                                        IsChecked="{x:Bind ViewModel.IsGlobalMode, Mode=OneWay}"
+                                        Checked="ModeButton_Checked"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Global 全局模式"/>
+                                    <RadioButton
+                                        Grid.Column="2"
+                                        GroupName="HomeModeGroup"
+                                        Content="直连"
+                                        Tag="2"
+                                        IsChecked="{x:Bind ViewModel.IsDirectMode, Mode=OneWay}"
+                                        Checked="ModeButton_Checked"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Direct 直连模式"/>
+                                </Grid>
+                                <TextBlock Text="{x:Bind ViewModel.ModeSummaryText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 网络设置卡片 -->
+                        <Border
+                            x:Name="NetworkCard"
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            Padding="16,12,16,12"
+                            CornerRadius="0"
+                            Background="{ThemeResource ClashCardBackgroundBrush}"
+                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderThickness="1"
+                            AutomationProperties.Name="网络设置">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="网络设置" Style="{StaticResource ClashSubtitleTextStyle}" Margin="0,0,0,4" AutomationProperties.HeadingLevel="Level2"/>
+                                <Grid ColumnSpacing="12" Padding="0,8,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="系统代理" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                        <TextBlock Text="写入当前用户 WinINET 代理设置（HKCU）" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        x:Name="SystemProxyToggle"
+                                        Style="{StaticResource ClashToggleSwitchStyle}"
+                                        IsOn="{x:Bind ViewModel.SystemProxyEnabled, Mode=OneWay}"
+                                        OnContent="开启"
+                                        OffContent="关闭"
+                                        Toggled="SystemProxyToggle_Toggled"
+                                        AutomationProperties.Name="系统代理总开关"
+                                        AutomationProperties.HelpText="写入当前用户 WinINET 系统代理，指向 Mihomo 混合端口"/>
+                                </Grid>
+                                <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                                <Grid ColumnSpacing="12" Padding="0,8,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                                        <TextBlock Text="TUN 模式" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                        <TextBlock Text="虚拟网卡接管整机流量；启用需管理员权限（UAC）" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <ToggleSwitch
+                                        Grid.Column="1"
+                                        x:Name="TunToggle"
+                                        Style="{StaticResource ClashToggleSwitchStyle}"
+                                        IsOn="{x:Bind ViewModel.TunEnabled, Mode=OneWay}"
+                                        OnContent="开启"
+                                        OffContent="关闭"
+                                        Toggled="TunToggle_Toggled"
+                                        AutomationProperties.Name="TUN 模式"/>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 运行状态卡片 -->
+                        <Border
+                            x:Name="StatusCard"
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Padding="16,12,16,12"
+                            CornerRadius="0"
+                            Background="{ThemeResource ClashCardBackgroundBrush}"
+                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderThickness="1"
+                            AutomationProperties.Name="运行状态">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="运行状态" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="内核状态" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    <TextBlock Text="{x:Bind ViewModel.BackendStatusDetailText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
                                 </StackPanel>
-                            </Border>
-                        </StackPanel>
+                                <Grid ColumnSpacing="12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="TUN 状态" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.TunSummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="规则数" Style="{StaticResource ClashCaptionTextStyle}"/>
+                                        <TextBlock Text="{x:Bind ViewModel.RuleCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
                     </Grid>
+
+                    <!-- IP 纯净度检测卡片（本地多源评估；评分口径参考 cleanip.io/scoring，非官方分数） -->
+                    <Border
+                        x:Name="PurityCard"
+                        Padding="16"
+                        CornerRadius="0"
+                        Background="{ThemeResource ClashCardBackgroundBrush}"
+                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderThickness="1"
+                        AutomationProperties.Name="IP 纯净度检测">
+                        <StackPanel Spacing="10">
+                            <Grid ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <Border Width="28" Height="28" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                        <TextBlock
+                                            Text="&#xE774;"
+                                            Style="{StaticResource ClashIconGlyphStyle}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            Foreground="{ThemeResource ClashAccentBrush}"
+                                            AutomationProperties.AccessibilityView="Raw"/>
+                                    </Border>
+                                    <TextBlock Text="IP 纯净度检测" Style="{StaticResource ClashSubtitleTextStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
+                                </StackPanel>
+                                <Button
+                                    Grid.Column="1"
+                                    Style="{StaticResource ClashButtonStyle}"
+                                    Padding="8,4,8,4"
+                                    Click="PurityCheck_Click"
+                                    ToolTipService.ToolTip="重新检测 IP 纯净度"
+                                    AutomationProperties.Name="重新检测 IP 纯净度">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE72C;" FontSize="14"/>
+                                        <TextBlock Text="重新检测" Style="{StaticResource ClashBodyTextStyle}"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Bottom">
+                                        <TextBlock
+                                            Text="{x:Bind ViewModel.PurityScoreText, Mode=OneWay}"
+                                            FontFamily="Segoe UI"
+                                            FontSize="76"
+                                            FontWeight="SemiBold"
+                                            LineHeight="84"
+                                            Foreground="{x:Bind ViewModel.PurityScoreBrush, Mode=OneWay}"
+                                            AutomationProperties.Name="IP 纯净度评分"/>
+                                        <TextBlock Text="分" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,14"/>
+                                    </StackPanel>
+                                    <Border Width="60" Height="60" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" BorderBrush="{x:Bind ViewModel.PurityScoreBrush, Mode=OneWay}" BorderThickness="1" VerticalAlignment="Center">
+                                        <TextBlock
+                                            Text="{x:Bind ViewModel.PurityGradeText, Mode=OneWay}"
+                                            FontFamily="Segoe UI"
+                                            FontSize="30"
+                                            FontWeight="SemiBold"
+                                            Foreground="{x:Bind ViewModel.PurityScoreBrush, Mode=OneWay}"
+                                            HorizontalAlignment="Center"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.Name="纯净度等级"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{x:Bind ViewModel.PuritySummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{x:Bind ViewModel.PurityEndpointText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="{x:Bind ViewModel.PurityLocationText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.PurityFactors}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PurityFactorViewModel">
+                                        <Grid ColumnSpacing="8" Padding="0,4,0,4">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <FontIcon Grid.Column="0" Glyph="{x:Bind StatusGlyph}" FontSize="12" Foreground="{x:Bind StatusBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{x:Bind Label}" Style="{StaticResource ClashBodyTextStyle}" Width="112" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="{x:Bind Detail}" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Detail}"/>
+                                            <TextBlock Grid.Column="3" Text="{x:Bind DeltaText}" Style="{StaticResource ClashBodyStrongTextStyle}" Foreground="{x:Bind StatusBrush}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+
+                            <Border Height="1" Background="{ThemeResource ClashDividerBrush}"/>
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{x:Bind ViewModel.PurityCoverageText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.PurityCheckedText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Top" HorizontalAlignment="Right" TextWrapping="Wrap"/>
+                            </Grid>
+                            <TextBlock Text="本地多源评估：按网络类型起评，仅对有效的匿名标记、滥用风险分、DNSBL 命中、RPKI 无效及来源国家分歧扣分；未命中或未取到证据不虚加干净分。等级线（A+≥91 / A≥81 / B≥66 / C≥46 / D≥21 / F）与评分思路参考 cleanip.io/scoring，本应用展示的是本地计算分，并非 CleanIP 官方分数。" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
 
                     <!-- 流量统计卡片 -->
                     <Border

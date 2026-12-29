@@ -73,14 +73,66 @@ internal sealed class ConnectionState
     public string Chain { get; set; } = "";
 }
 
-internal sealed class HealthItemState
+internal sealed class PurityFactor
 {
     public string Id { get; set; } = "";
     public string Label { get; set; } = "";
-    public bool Ok { get; set; }
     public string Detail { get; set; } = "";
-    public string Fix { get; set; } = "";
-    public int Weight { get; set; }
+    public string Status { get; set; } = "info";
+    public int Delta { get; set; }
+}
+
+internal sealed class PuritySnapshot
+{
+    public string Ip { get; set; } = "";
+    public int Score { get; set; }
+    public string Grade { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public string CheckedAt { get; set; } = "";
+    public string Location { get; set; } = "";
+    public string TypeName { get; set; } = "";
+    public string Coverage { get; set; } = "";
+    public bool LowConfidence { get; set; }
+    public List<PurityFactor> Factors { get; set; } = new();
+}
+
+internal sealed class IpApiResult
+{
+    public bool ok;
+    public string country = "";
+    public string countryCode = "";
+    public string region = "";
+    public string city = "";
+    public string isp = "";
+    public string org = "";
+    public string asn = "";
+    public string reverse = "";
+    public bool mobile;
+    public bool proxy;
+    public bool hosting;
+}
+
+internal sealed class ProxyCheckResult
+{
+    public bool ok;
+    public string type = "";
+    public string proxy = "";
+    public string vpn = "";
+    public int risk = -1;
+}
+
+internal sealed class DnsblResult
+{
+    public int checkedZones;
+    public List<string> listed = new();
+}
+
+internal sealed class RpkiResult
+{
+    public bool ok;
+    public string prefix = "";
+    public string asn = "";
+    public string status = "";
 }
 
 internal sealed class BackendHost
@@ -102,11 +154,11 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.5.0";
+    private const string AppVersion = "1.6.1";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
-    private const int HealthRefreshSeconds = 45;
-    private const string HealthProbeFallbackUrl = "https://ipwho.is/";
+    private const int PurityRefreshSeconds = 300;
+    private const string PurityDoHEndpoint = "https://dns.google/resolve";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AutostartValueName = "ClashUwpUI";
 
@@ -183,15 +235,13 @@ internal sealed class BackendHost
     private string _osBuild = "";
     private string _osArch = "x64";
 
-    // 首页“网络体检”：真实探测内核、控制器、混合端口、出站连通、接管状态与规则，支持一键修复。
-    private readonly object _healthLock = new();
-    private bool _healthChecking;
-    private DateTime _nextHealthUtc = DateTime.MinValue;
-    private string _healthState = "idle";
-    private int _healthScore;
-    private string _healthCheckedAt = "";
-    private List<HealthItemState> _healthItems = new();
-    private bool _repairApplySystemProxy;
+    // 首页“IP 纯净度检测”：多源证据本地评估（评分口径参考 cleanip.io/scoring，非官方分数）。
+    private readonly object _purityLock = new();
+    private bool _purityChecking;
+    private DateTime _purityNextFetchUtc = DateTime.MinValue;
+    private string _purityState = "idle";
+    private string _purityError = "";
+    private PuritySnapshot _purity = new();
 
     public BackendHost(string[] args)
     {
@@ -411,7 +461,7 @@ internal sealed class BackendHost
                 await RefreshControllerAsync();
                 WriteState();
                 MaybeStartIpRefresh();
-                MaybeStartHealthCheck();
+                MaybeStartPurityCheck();
 
                 // 空闲时低位回收工作集：让托盘后台与 mihomo 的常驻内存尽量低。
                 if (DateTime.UtcNow - _lastWorkingSetTrimUtc > TimeSpan.FromSeconds(15))
@@ -1032,15 +1082,6 @@ internal sealed class BackendHost
                 }
             }
 
-            if (_repairApplySystemProxy)
-            {
-                _repairApplySystemProxy = false;
-                if (!_settings.SystemProxyEnabled)
-                {
-                    HandleSetSystemProxy(true);
-                }
-            }
-
             return true;
         }
         catch (Exception ex)
@@ -1513,15 +1554,11 @@ internal sealed class BackendHost
                 }
                 break;
 
-            case "health_check":
-                lock (_healthLock)
+            case "purity_check":
+                lock (_purityLock)
                 {
-                    if (!_healthChecking) _nextHealthUtc = DateTime.MinValue;
+                    if (!_purityChecking) _purityNextFetchUtc = DateTime.MinValue;
                 }
-                break;
-
-            case "repair_health":
-                HandleRepairHealth();
                 break;
 
             case "set_autostart":
@@ -2348,302 +2385,578 @@ internal sealed class BackendHost
         };
     }
 
-    private void MaybeStartHealthCheck()
+    private void MaybeStartPurityCheck()
     {
         if (_core == null || _core.HasExited || _status != "running")
         {
             return;
         }
 
-        lock (_healthLock)
+        lock (_purityLock)
         {
-            if (_healthChecking || DateTime.UtcNow < _nextHealthUtc)
+            if (_purityChecking || DateTime.UtcNow < _purityNextFetchUtc)
             {
                 return;
             }
 
-            _healthChecking = true;
-            if (_healthState == "idle" || _healthState == "error")
+            _purityChecking = true;
+            if (_purityState == "idle" || _purityState == "error")
             {
-                _healthState = "checking";
+                _purityState = "checking";
             }
         }
 
-        _ = Task.Run(CheckHealthAsync);
+        _ = Task.Run(CheckPurityAsync);
     }
 
-    private async Task CheckHealthAsync()
+    private async Task CheckPurityAsync()
     {
         try
         {
-            var items = new List<HealthItemState>();
-            bool coreOk = _core != null && !_core.HasExited && _status == "running";
-            items.Add(new HealthItemState
+            string ip = "";
+            IpInfoSnapshot? who = null;
+            lock (_ipLock)
             {
-                Id = "core",
-                Label = "内核运行",
-                Weight = 20,
-                Ok = coreOk,
-                Detail = coreOk ? (string.IsNullOrEmpty(_coreVersion) ? "Mihomo 运行中" : _coreVersion) : "内核未运行",
-                Fix = coreOk ? "" : "restart_core"
-            });
-
-            bool controllerOk = false;
-            if (coreOk)
-            {
-                try
-                {
-                    using var version = await GetControllerJsonAsync("/version", TimeSpan.FromSeconds(2));
-                    controllerOk = true;
-                }
-                catch
-                {
-                }
-            }
-            items.Add(new HealthItemState
-            {
-                Id = "controller",
-                Label = "控制器",
-                Weight = 15,
-                Ok = controllerOk,
-                Detail = controllerOk ? "127.0.0.1:" + _settings.ControllerPort : "控制器不可达",
-                Fix = controllerOk ? "" : "restart_core"
-            });
-
-            bool mixedOk = false;
-            if (coreOk)
-            {
-                try
-                {
-                    using var tcp = new TcpClient();
-                    var connect = tcp.ConnectAsync("127.0.0.1", _settings.MixedPort);
-                    var finished = await Task.WhenAny(connect, Task.Delay(900));
-                    mixedOk = finished == connect && connect.IsCompletedSuccessfully && tcp.Connected;
-                }
-                catch
-                {
-                }
-            }
-            items.Add(new HealthItemState
-            {
-                Id = "mixed",
-                Label = "混合端口",
-                Weight = 15,
-                Ok = mixedOk,
-                Detail = mixedOk ? _settings.MixedPort + " 端口监听中" : "端口未监听",
-                Fix = mixedOk ? "" : "restart_core"
-            });
-
-            bool egressOk = false;
-            long egressMs = 0;
-            string egressHost = "";
-            if (coreOk && mixedOk)
-            {
-                (egressOk, egressMs, egressHost) = await ProbeEgressAsync();
-            }
-            items.Add(new HealthItemState
-            {
-                Id = "egress",
-                Label = "出站连通",
-                Weight = 25,
-                Ok = egressOk,
-                Detail = egressOk ? egressHost + " · " + egressMs + " ms" : "经代理访问测试地址失败",
-                Fix = egressOk ? "" : "restart_core"
-            });
-
-            var (takeoverOk, takeoverDetail, takeoverFix) = EvaluateTakeover();
-            items.Add(new HealthItemState
-            {
-                Id = "takeover",
-                Label = "流量接管",
-                Weight = 15,
-                Ok = takeoverOk,
-                Detail = takeoverDetail,
-                Fix = takeoverFix
-            });
-
-            bool rulesOk = _ruleCount > 0;
-            items.Add(new HealthItemState
-            {
-                Id = "rules",
-                Label = "分流规则",
-                Weight = 10,
-                Ok = rulesOk,
-                Detail = rulesOk ? _ruleCount + " 条规则 · " + DisplayMode(_settings.Mode) : "未加载订阅规则",
-                Fix = ""
-            });
-
-            int score = 0;
-            foreach (var item in items)
-            {
-                if (item.Ok) score += item.Weight;
+                ip = _ipInfo.Ip;
+                if (!string.IsNullOrEmpty(ip)) who = _ipInfo;
             }
 
-            lock (_healthLock)
+            if (string.IsNullOrEmpty(ip))
             {
-                _healthItems = items;
-                _healthScore = Math.Max(0, Math.Min(100, score));
-                _healthCheckedAt = DateTime.Now.ToString("HH:mm:ss");
-                _healthState = "ok";
-                _nextHealthUtc = DateTime.UtcNow.AddSeconds(HealthRefreshSeconds);
+                var selfText = await TryFetchIpInfoTextAsync(useProxy: true);
+                if (selfText != null && TryParseIpInfo(selfText, out var selfInfo))
+                {
+                    ip = selfInfo.Ip;
+                    who = selfInfo;
+                }
+            }
+
+            if (string.IsNullOrEmpty(ip))
+            {
+                CommitPurityFailure("未获取到出口 IP，稍后自动重试");
+                return;
+            }
+
+            // 各来源并发请求，互不阻塞；失败来源只算“未检测”，不当作干净也不乱扣分。
+            var ipApiTask = TryFetchIpApiAsync(ip);
+            var proxyCheckTask = TryFetchProxyCheckAsync(ip);
+            var dnsblTask = QueryDnsblAsync(ip);
+            var rpkiTask = TryFetchRpkiAsync(ip);
+            await Task.WhenAll(ipApiTask, proxyCheckTask, dnsblTask, rpkiTask).ConfigureAwait(false);
+            var ipApi = ipApiTask.Result;
+            var pc = proxyCheckTask.Result;
+            var dnsbl = dnsblTask.Result;
+            var rpki = rpkiTask.Result;
+
+            int okSources = 1; // ipwho.is（出口 IP 已取得）
+            var factors = new List<PurityFactor>();
+
+            // 1. 网络类型（优先 ip-api 的 hosting/mobile 明确结论）
+            string typeName;
+            if (ipApi.ok && ipApi.hosting) typeName = "机房 / 托管";
+            else if (ipApi.ok && ipApi.mobile) typeName = "移动网络";
+            else if (ipApi.ok) typeName = "住宅 / 宽带";
+            else if (pc.ok && pc.type.Length > 0) typeName = MapPurityType(pc.type);
+            else typeName = "未知";
+
+            int baseScore = typeName switch
+            {
+                "住宅 / 宽带" => 92,
+                "移动网络" => 88,
+                "机房 / 托管" => 56,
+                _ => 64
+            };
+            okSources += ipApi.ok ? 1 : 0;
+            bool isDatacenter = typeName == "机房 / 托管";
+
+            factors.Add(new PurityFactor
+            {
+                Id = "type",
+                Label = "网络类型",
+                Detail = typeName + (who != null && !string.IsNullOrEmpty(who.Isp) ? " · " + who.Isp : ""),
+                Status = isDatacenter ? "warn" : (typeName == "未知" ? "info" : "ok")
+            });
+
+            // 2. 代理 / VPN / Tor 标记（机房地址被统一标成代理不计额外匿名扣分）
+            int anonDelta = 0;
+            string anonDetail = "未命中多源匿名标记";
+            string anonStatus = "ok";
+            bool anonDeducted = false;
+
+            if (ipApi.ok && ipApi.proxy)
+            {
+                if (isDatacenter)
+                {
+                    anonDetail = "ip-api 标记代理（机房地址不计额外匿名扣分）";
+                    anonStatus = "info";
+                }
+                else
+                {
+                    anonDelta = 16;
+                    anonDetail = "ip-api 标记代理";
+                    anonStatus = "bad";
+                    anonDeducted = true;
+                }
+            }
+
+            if (pc.ok)
+            {
+                string pType = (pc.type ?? "").ToLowerInvariant();
+                bool pcVpn = string.Equals(pc.vpn, "yes", StringComparison.OrdinalIgnoreCase) || pType == "vpn";
+                bool pcTor = pType == "tor";
+                bool pcProxy = string.Equals(pc.proxy, "yes", StringComparison.OrdinalIgnoreCase);
+                if (pcTor)
+                {
+                    if (35 > anonDelta) { anonDelta = 35; anonDetail = "proxycheck 标记 Tor 出口"; anonStatus = "bad"; anonDeducted = true; }
+                }
+                else if (pcVpn)
+                {
+                    int d = isDatacenter ? 10 : 20;
+                    if (d > anonDelta) { anonDelta = d; anonDetail = "proxycheck 标记 VPN 出口"; anonStatus = "bad"; anonDeducted = true; }
+                }
+                else if (pcProxy && !isDatacenter)
+                {
+                    if (16 > anonDelta) { anonDelta = 16; anonDetail = "proxycheck 标记代理"; anonStatus = "bad"; anonDeducted = true; }
+                }
+            }
+
+            factors.Add(new PurityFactor
+            {
+                Id = "anon",
+                Label = "代理 · VPN",
+                Detail = anonDetail,
+                Status = anonStatus,
+                Delta = -anonDelta
+            });
+
+            okSources += pc.ok ? 1 : 0;
+
+            // 3. 滥用风险（proxycheck risk 0-100）
+            int risk = pc.ok ? pc.risk : -1;
+            int riskDelta = 0;
+            string riskDetail;
+            string riskStatus;
+            if (risk < 0)
+            {
+                riskDetail = "未获取（不计入扣分）";
+                riskStatus = "info";
+            }
+            else
+            {
+                riskDelta = risk >= 75 ? 18 : risk >= 50 ? 12 : risk >= 25 ? 6 : 0;
+                riskDetail = "proxycheck " + risk + " / 100";
+                riskStatus = risk >= 50 ? "bad" : risk >= 25 ? "warn" : "ok";
+            }
+
+            factors.Add(new PurityFactor
+            {
+                Id = "risk",
+                Label = "滥用风险",
+                Detail = riskDetail,
+                Status = riskStatus,
+                Delta = -riskDelta
+            });
+
+            // 4. 黑名单（DoH 查询 DNSBL）
+            int blDelta = 0;
+            string blDetail;
+            string blStatus;
+            if (dnsbl.checkedZones >= 2)
+            {
+                okSources += 1;
+                if (dnsbl.listed.Count > 0)
+                {
+                    foreach (var zone in dnsbl.listed)
+                    {
+                        blDelta += zone == "bl.spamcop.net" ? 5 : 10;
+                    }
+                    if (blDelta > 25) blDelta = 25;
+                    blDetail = "命中 " + string.Join("、", dnsbl.listed);
+                    blStatus = "bad";
+                }
+                else
+                {
+                    blDetail = dnsbl.checkedZones + " 个 DNSBL 已查询，未命中";
+                    blStatus = "ok";
+                }
+            }
+            else
+            {
+                blDetail = "DNSBL 未检测";
+                blStatus = "info";
+            }
+
+            factors.Add(new PurityFactor
+            {
+                Id = "blacklist",
+                Label = "黑名单",
+                Detail = blDetail,
+                Status = blStatus,
+                Delta = -blDelta
+            });
+
+            // 5. 路由（RPKI）与定位一致性
+            int routeDelta = 0;
+            var routeParts = new List<string>();
+            string routeStatus = "info";
+
+            if (rpki.ok)
+            {
+                okSources += 1;
+                if (rpki.status.StartsWith("invalid", StringComparison.OrdinalIgnoreCase))
+                {
+                    routeDelta = 8;
+                    routeParts.Add("RPKI 无效（" + rpki.prefix + " · AS" + rpki.asn + "）");
+                    routeStatus = "bad";
+                }
+                else if (string.Equals(rpki.status, "valid", StringComparison.OrdinalIgnoreCase))
+                {
+                    routeParts.Add("RPKI 有效 · 路由 " + rpki.prefix);
+                    routeStatus = "ok";
+                }
+                else
+                {
+                    routeParts.Add("RPKI " + rpki.status + " · 路由 " + rpki.prefix);
+                }
+            }
+            else
+            {
+                routeParts.Add("RPKI 未验证");
+            }
+
+            bool geoConflict = false;
+            if (who != null && ipApi.ok
+                && !string.IsNullOrEmpty(who.CountryCode) && !string.IsNullOrEmpty(ipApi.countryCode)
+                && !string.Equals(who.CountryCode, ipApi.countryCode, StringComparison.OrdinalIgnoreCase))
+            {
+                geoConflict = true;
+            }
+            if (geoConflict)
+            {
+                routeDelta += 6;
+                routeParts.Add("来源国家不一致");
+                if (routeStatus == "ok") routeStatus = "warn";
+            }
+            // 只在州/省一级不一致时提示（城市级地理库粒度不同造成的差异不算异常）。
+            bool locMismatch = who != null && ipApi.ok
+                && !string.IsNullOrEmpty(who.Region) && !string.IsNullOrEmpty(ipApi.region)
+                && !string.Equals(who.Region, ipApi.region, StringComparison.OrdinalIgnoreCase);
+            if (locMismatch)
+            {
+                routeParts.Add("定位来源分歧（" + who!.Region + " / " + ipApi.region + "）");
+            }
+
+            factors.Add(new PurityFactor
+            {
+                Id = "route",
+                Label = "路由 · 定位",
+                Detail = string.Join(" · ", routeParts),
+                Status = routeStatus,
+                Delta = -routeDelta
+            });
+
+            int score = baseScore - anonDelta - riskDelta - blDelta - routeDelta;
+            score = Math.Max(0, Math.Min(100, score));
+            string grade = score >= 91 ? "A+" : score >= 81 ? "A" : score >= 66 ? "B" : score >= 46 ? "C" : score >= 21 ? "D" : "F";
+
+            // 6. 证据覆盖
+            var sourceNames = new List<string> { "ipwho.is" };
+            if (ipApi.ok) sourceNames.Add("ip-api");
+            if (pc.ok) sourceNames.Add("proxycheck");
+            if (dnsbl.checkedZones >= 2) sourceNames.Add("DNSBL×" + dnsbl.checkedZones);
+            if (rpki.ok) sourceNames.Add("RIPEstat");
+            factors.Add(new PurityFactor
+            {
+                Id = "coverage",
+                Label = "证据覆盖",
+                Detail = okSources + " / 5 来源有效 · " + string.Join(" · ", sourceNames),
+                Status = okSources >= 4 ? "ok" : okSources >= 3 ? "warn" : "info"
+            });
+
+            string summary = typeName;
+            if (anonDeducted) summary += " · 匿名出口标记";
+            if (riskDelta >= 12) summary += " · 滥用风险偏高";
+            else if (riskDelta > 0) summary += " · 轻度滥用风险";
+            if (blDelta > 0) summary += " · 命中黑名单";
+            if (routeDelta > 0) summary += " · 路由/归属异常";
+            if (!anonDeducted && riskDelta == 0 && blDelta == 0 && routeDelta == 0)
+            {
+                summary += isDatacenter ? " · 未发现额外风险标记" : " · 未发现明显风险";
+            }
+
+            // 证据不足时不硬给分：至少 3/5 来源有效且能确认网络类型。
+            if (okSources < 3 || typeName == "未知")
+            {
+                score = 0;
+                grade = "";
+                summary = "证据不足，暂不评分（有效来源 " + okSources + "/5）";
+            }
+
+            string location = "";
+            if (ipApi.ok)
+            {
+                location = string.Join(", ", new[] { ipApi.city, ipApi.region, ipApi.country }.Where(s => !string.IsNullOrEmpty(s)));
+                if (!string.IsNullOrEmpty(ipApi.isp)) location += " · " + ipApi.isp;
+            }
+            else if (who != null)
+            {
+                location = string.Join(", ", new[] { who.City, who.Region, who.Country }.Where(s => !string.IsNullOrEmpty(s)));
+                if (!string.IsNullOrEmpty(who.Isp)) location += " · " + who.Isp;
+            }
+
+            var snap = new PuritySnapshot
+            {
+                Ip = ip,
+                Score = score,
+                Grade = grade,
+                Summary = summary,
+                CheckedAt = DateTime.Now.ToString("HH:mm:ss"),
+                Location = location,
+                TypeName = typeName,
+                Coverage = okSources + " / 5",
+                LowConfidence = okSources < 3,
+                Factors = factors
+            };
+
+            lock (_purityLock)
+            {
+                _purity = snap;
+                _purityState = "ok";
+                _purityError = "";
+                _purityNextFetchUtc = DateTime.UtcNow.AddSeconds(PurityRefreshSeconds);
             }
         }
         catch
         {
-            lock (_healthLock)
-            {
-                _healthState = _healthItems.Count > 0 ? "ok" : "error";
-                _nextHealthUtc = DateTime.UtcNow.AddSeconds(15);
-            }
+            CommitPurityFailure("纯净度检测失败，稍后自动重试");
         }
         finally
         {
-            lock (_healthLock)
+            lock (_purityLock)
             {
-                _healthChecking = false;
+                _purityChecking = false;
             }
         }
     }
 
-    private async Task<(bool ok, long ms, string host)> ProbeEgressAsync()
+    private void CommitPurityFailure(string message)
     {
-        var sw = Stopwatch.StartNew();
-        var urls = new[] { _settings.TestUrl, HealthProbeFallbackUrl };
-        foreach (var raw in urls)
+        lock (_purityLock)
         {
-            if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
-            {
-                continue;
-            }
+            _purityState = "error";
+            _purityError = message;
+            _purityNextFetchUtc = DateTime.UtcNow.AddSeconds(60);
+        }
+    }
 
+    private static string MapPurityType(string raw)
+    {
+        var t = (raw ?? "").Trim().ToLowerInvariant();
+        if (t == "hosting" || t == "datacenter" || t == "business") return "机房 / 托管";
+        if (t == "mobile") return "移动网络";
+        if (t == "residential" || t == "isp") return "住宅 / 宽带";
+        return "未知";
+    }
+
+    private async Task<string?> FetchViaProxyAsync(string url, int attempts, string accept = "")
+    {
+        for (int i = 0; i < attempts; i++)
+        {
             try
             {
                 using var handler = new HttpClientHandler { AllowAutoRedirect = true, UseProxy = true };
                 handler.Proxy = new WebProxy("http://127.0.0.1:" + _settings.MixedPort, false);
-                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(6) };
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
-                using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token);
-                var code = (int)response.StatusCode;
-                if (code >= 200 && code < 400)
-                {
-                    sw.Stop();
-                    return (true, sw.ElapsedMilliseconds, uri.Host);
-                }
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(7) };
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("ClashUwpUI/" + AppVersion);
+                if (accept.Length > 0) client.DefaultRequestHeaders.Accept.ParseAdd(accept);
+                using var response = await client.GetAsync(url);
+                if (!response.IsSuccessStatusCode) { await Task.Delay(500); continue; }
+                var text = await response.Content.ReadAsStringAsync();
+                if (!string.IsNullOrEmpty(text)) return text;
             }
             catch
             {
             }
+            if (i + 1 < attempts) await Task.Delay(600);
         }
 
-        sw.Stop();
-        return (false, sw.ElapsedMilliseconds, "");
+        return null;
     }
 
-    private (bool ok, string detail, string fix) EvaluateTakeover()
+    private async Task<IpApiResult> TryFetchIpApiAsync(string ip)
     {
-        bool tunOn = _settings.TunEnabled && _runningTun;
-        bool sysOn = _settings.SystemProxyEnabled;
-        bool registryOk = false;
+        var result = new IpApiResult();
+        var url = "http://ip-api.com/json/" + ip
+            + "?fields=status,country,countryCode,regionName,city,isp,org,as,asname,reverse,mobile,proxy,hosting,query";
+        var text = await FetchViaProxyAsync(url, 3);
+        if (text == null) return result;
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
-            int enable = key?.GetValue("ProxyEnable") is int e ? e : 0;
-            string server = key?.GetValue("ProxyServer") as string ?? "";
-            registryOk = enable == 1
-                && server.IndexOf("127.0.0.1:" + _settings.MixedPort, StringComparison.Ordinal) >= 0;
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (!string.Equals(GetString(root, "status", ""), "success", StringComparison.OrdinalIgnoreCase)) return result;
+            result.ok = true;
+            result.country = GetString(root, "country", "");
+            result.countryCode = GetString(root, "countryCode", "");
+            result.region = GetString(root, "regionName", "");
+            result.city = GetString(root, "city", "");
+            result.isp = GetString(root, "isp", "");
+            result.org = GetString(root, "org", "");
+            result.asn = GetString(root, "as", "");
+            result.reverse = GetString(root, "reverse", "");
+            result.mobile = GetBool(root, "mobile", false);
+            result.proxy = GetBool(root, "proxy", false);
+            result.hosting = GetBool(root, "hosting", false);
         }
         catch
         {
         }
 
-        if (tunOn)
-        {
-            return (true, "TUN 已接管（" + _settings.TunStack + "）", "");
-        }
-
-        if (sysOn && registryOk)
-        {
-            return (true, "系统代理已开启 · WinINET 一致", "");
-        }
-
-        if (sysOn && !registryOk)
-        {
-            return (false, "系统代理登记为开启，但 WinINET 未生效", "apply_system_proxy");
-        }
-
-        if (!sysOn && registryOk)
-        {
-            return (true, "系统代理已指向本机混合端口", "");
-        }
-
-        return (false, "系统代理与 TUN 均未开启", "enable_system_proxy");
+        return result;
     }
 
-    private void HandleRepairHealth()
+    private async Task<ProxyCheckResult> TryFetchProxyCheckAsync(string ip)
     {
-        bool restart = false;
-        bool applySys = false;
-        bool enableSys = false;
-        lock (_healthLock)
+        var result = new ProxyCheckResult();
+        var url = "https://proxycheck.io/v2/" + ip + "?vpn=1&asn=1&risk=1";
+        var text = await FetchViaProxyAsync(url, 3);
+        if (text == null) return result;
+        try
         {
-            foreach (var item in _healthItems)
-            {
-                if (item.Ok) continue;
-                if (item.Fix == "restart_core") restart = true;
-                else if (item.Fix == "apply_system_proxy") applySys = true;
-                else if (item.Fix == "enable_system_proxy") enableSys = true;
-            }
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (!string.Equals(GetString(root, "status", ""), "ok", StringComparison.OrdinalIgnoreCase)) return result;
+            if (!root.TryGetProperty(ip, out var node) || node.ValueKind != JsonValueKind.Object) return result;
+            result.ok = true;
+            result.type = GetString(node, "type", "");
+            result.proxy = GetString(node, "proxy", "");
+            result.vpn = GetString(node, "vpn", "");
+            result.risk = GetInt(node, "risk", -1);
+        }
+        catch
+        {
         }
 
-        bool coreRunning = _core != null && !_core.HasExited && _status == "running";
-        if (restart)
-        {
-            if ((applySys || enableSys) && !coreRunning)
-            {
-                // 内核重启就绪后再补写系统代理。
-                _repairApplySystemProxy = true;
-            }
-            else if (applySys || enableSys)
-            {
-                HandleSetSystemProxy(true);
-            }
-
-            RequestRestart("网络体检一键修复。");
-        }
-        else if (applySys || enableSys)
-        {
-            HandleSetSystemProxy(true);
-        }
-        else
-        {
-            Log("info", "网络体检没有可自动修复的项目。");
-            return;
-        }
-
-        lock (_healthLock)
-        {
-            _nextHealthUtc = DateTime.MinValue;
-            if (!_healthChecking) _healthState = "checking";
-        }
+        return result;
     }
 
-    private object BuildHealthSnapshot()
+    private async Task<DnsblResult> QueryDnsblAsync(string ip)
     {
-        lock (_healthLock)
+        var result = new DnsblResult();
+        var parts = ip.Split('.');
+        if (parts.Length != 4) return result;
+        var reversed = parts[3] + "." + parts[2] + "." + parts[1] + "." + parts[0];
+        var zones = new[] { "zen.spamhaus.org", "bl.spamcop.net", "dnsbl.dronebl.org", "all.s5h.net" };
+        var tasks = zones.Select(async zone =>
         {
+            var url = PurityDoHEndpoint + "?name=" + reversed + "." + zone + "&type=A";
+            var text = await FetchViaProxyAsync(url, 2, "application/dns-json");
+            if (text == null) return (zone, conclusive: false, listed: false);
+            try
+            {
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+                int status = GetInt(root, "Status", -1);
+                bool conclusive = false;
+                bool listed = false;
+                if (status == 3)
+                {
+                    conclusive = true; // NXDOMAIN：未收录
+                }
+                else if (status == 0 && root.TryGetProperty("Answer", out var ans) && ans.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var a in ans.EnumerateArray())
+                    {
+                        var data = GetString(a, "data", "");
+                        if (data.StartsWith("127.") && !data.StartsWith("127.255.255."))
+                        {
+                            listed = true;
+                            conclusive = true;
+                        }
+                    }
+                }
+
+                return (zone, conclusive, listed);
+            }
+            catch
+            {
+                return (zone, conclusive: false, listed: false);
+            }
+        }).ToArray();
+        await Task.WhenAll(tasks);
+        foreach (var t in tasks)
+        {
+            if (t.Result.conclusive)
+            {
+                result.checkedZones++;
+                if (t.Result.listed && !result.listed.Contains(t.Result.zone)) result.listed.Add(t.Result.zone);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<RpkiResult> TryFetchRpkiAsync(string ip)
+    {
+        var result = new RpkiResult();
+        try
+        {
+            var niText = await FetchViaProxyAsync("https://stat.ripe.net/data/network-info/data.json?resource=" + ip, 3);
+            if (niText == null) return result;
+            using var d1 = JsonDocument.Parse(niText);
+            if (!d1.RootElement.TryGetProperty("data", out var data1)) return result;
+            var prefix = GetString(data1, "prefix", "");
+            var asn = "";
+            if (data1.TryGetProperty("asns", out var asns) && asns.ValueKind == JsonValueKind.Array && asns.GetArrayLength() > 0)
+            {
+                asn = asns[0].ValueKind == JsonValueKind.Number ? asns[0].GetRawText() : asns[0].GetString() ?? "";
+            }
+            if (prefix.Length == 0 || asn.Length == 0) return result;
+
+            var rvText = await FetchViaProxyAsync("https://stat.ripe.net/data/rpki-validation/data.json?resource=AS" + asn + "&prefix=" + Uri.EscapeDataString(prefix), 3);
+            if (rvText == null) return result;
+            using var d2 = JsonDocument.Parse(rvText);
+            if (!d2.RootElement.TryGetProperty("data", out var data2)) return result;
+            result.ok = true;
+            result.prefix = prefix;
+            result.asn = asn;
+            result.status = GetString(data2, "status", "unknown");
+        }
+        catch
+        {
+        }
+
+        return result;
+    }
+
+    private object BuildPuritySnapshot()
+    {
+        lock (_purityLock)
+        {
+            var p = _purity;
+            var remaining = (int)Math.Max(0, Math.Ceiling((_purityNextFetchUtc - DateTime.UtcNow).TotalSeconds));
             return new
             {
-                state = _healthState,
-                score = _healthScore,
-                checked_at = _healthCheckedAt,
-                checking = _healthChecking,
-                items = _healthItems.Select(i => new
+                state = _purityState,
+                checking = _purityChecking,
+                ip = p.Ip,
+                score = p.Score,
+                grade = p.Grade,
+                summary = p.Summary,
+                checked_at = p.CheckedAt,
+                location = p.Location,
+                type = p.TypeName,
+                coverage = p.Coverage,
+                low_confidence = p.LowConfidence,
+                auto_refresh_in = remaining,
+                error = _purityError,
+                factors = p.Factors.Select(f => new
                 {
-                    id = i.Id,
-                    label = i.Label,
-                    ok = i.Ok,
-                    detail = i.Detail,
-                    fix = i.Fix
+                    id = f.Id,
+                    label = f.Label,
+                    detail = f.Detail,
+                    status = f.Status,
+                    delta = f.Delta
                 }).ToArray()
             };
         }
@@ -2733,7 +3046,7 @@ internal sealed class BackendHost
                 memory_usage = _core != null && !_core.HasExited ? _core.WorkingSet64 : _memoryUsage,
                 ip_info = BuildIpInfoSnapshot(),
                 system_info = BuildSystemInfoSnapshot(),
-                health = BuildHealthSnapshot(),
+                purity = BuildPuritySnapshot(),
                 logs = logSnapshot
             };
 

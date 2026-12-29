@@ -33,10 +33,11 @@ namespace ClashUwpUI.ViewModels
         public string Proxy { get; set; }
     }
 
-    public sealed class HealthItemViewModel
+    public sealed class PurityFactorViewModel
     {
         public string Label { get; set; }
         public string Detail { get; set; }
+        public string DeltaText { get; set; }
         public string StatusGlyph { get; set; }
         public SolidColorBrush StatusBrush { get; set; }
     }

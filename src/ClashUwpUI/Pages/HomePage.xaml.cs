@@ -86,14 +86,9 @@ namespace ClashUwpUI.Pages
             }
         }
 
-        private void HealthCheck_Click(object sender, RoutedEventArgs e)
+        private void PurityCheck_Click(object sender, RoutedEventArgs e)
         {
-            ViewModel.RequestHealthCheck();
-        }
-
-        private void HealthRepair_Click(object sender, RoutedEventArgs e)
-        {
-            ViewModel.RequestHealthRepair();
+            ViewModel.RequestPurityCheck();
         }
     }
 }

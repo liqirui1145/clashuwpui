@@ -108,22 +108,23 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.5.0";
+        private string _appVersionShort = "v1.6.1";
 
-        // 首页“网络体检”
-        private readonly ObservableCollection<HealthItemViewModel> _healthItems = new ObservableCollection<HealthItemViewModel>();
-        private string _healthItemsSignature = "";
-        private int _healthScore;
-        private string _healthScoreText = "—";
-        private string _healthVerdictText = "等待体检";
-        private string _healthCheckedText = "尚未体检";
-        private bool _canRepairHealth;
-        private string _healthHintText = "正在检测内核、端口、出站、接管与规则";
-        private static readonly SolidColorBrush HealthGoodBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xD0, 0x8A));
-        private static readonly SolidColorBrush HealthWarnBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0xA3, 0x3D));
-        private static readonly SolidColorBrush HealthBadBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x5D, 0x5D));
-        private static readonly SolidColorBrush HealthPassBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xD0, 0x8A));
-        private static readonly SolidColorBrush HealthFailBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x5D, 0x5D));
+        // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
+        private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
+        private string _purityFactorsSignature = "";
+        private int _purityScore;
+        private string _purityScoreText = "—";
+        private string _purityGradeText = "—";
+        private string _puritySummaryText = "等待检测";
+        private string _purityEndpointText = "";
+        private string _purityLocationText = "";
+        private string _purityCoverageText = "";
+        private string _purityCheckedText = "";
+        private static readonly SolidColorBrush PurityGoodBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xD0, 0x8A));
+        private static readonly SolidColorBrush PurityWarnBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0xA3, 0x3D));
+        private static readonly SolidColorBrush PurityBadBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x5D, 0x5D));
+        private static readonly SolidColorBrush PurityInfoBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x8F, 0x9B, 0xB0));
 
         public MainViewModel(IClashBackend backend = null)
         {
@@ -164,7 +165,7 @@ namespace ClashUwpUI.ViewModels
             : "—";
         public string NodeCountText { get => _nodeCountText; private set => SetField(ref _nodeCountText, value); }
         public bool IsBackendRunning { get => _isBackendRunning; private set => SetField(ref _isBackendRunning, value); }
-        public string AppVersionText => "ClashUwpUI 1.5.0 · Mihomo 内核模式";
+        public string AppVersionText => "ClashUwpUI 1.6.1 · Mihomo 内核模式";
 
         // ------------------------- 首页信息卡 -------------------------
         public string IpAddressText => string.IsNullOrEmpty(_ipAddress) ? "—" : (_ipRevealed ? _ipAddress : "••••••••••••");
@@ -198,14 +199,16 @@ namespace ClashUwpUI.ViewModels
             }
         }
 
-        // ------------------------- 首页网络体检 -------------------------
-        public ObservableCollection<HealthItemViewModel> HealthItems => _healthItems;
-        public string HealthScoreText { get => _healthScoreText; private set => SetField(ref _healthScoreText, value); }
-        public string HealthVerdictText { get => _healthVerdictText; private set => SetField(ref _healthVerdictText, value); }
-        public string HealthCheckedText { get => _healthCheckedText; private set => SetField(ref _healthCheckedText, value); }
-        public bool CanRepairHealth { get => _canRepairHealth; private set => SetField(ref _canRepairHealth, value); }
-        public string HealthHintText { get => _healthHintText; private set => SetField(ref _healthHintText, value); }
-        public SolidColorBrush HealthScoreBrush => _healthScore >= 90 ? HealthGoodBrush : (_healthScore >= 60 ? HealthWarnBrush : HealthBadBrush);
+        // ------------------------- 首页 IP 纯净度检测 -------------------------
+        public ObservableCollection<PurityFactorViewModel> PurityFactors => _purityFactors;
+        public string PurityScoreText { get => _purityScoreText; private set => SetField(ref _purityScoreText, value); }
+        public string PurityGradeText { get => _purityGradeText; private set => SetField(ref _purityGradeText, value); }
+        public string PuritySummaryText { get => _puritySummaryText; private set => SetField(ref _puritySummaryText, value); }
+        public string PurityEndpointText { get => _purityEndpointText; private set => SetField(ref _purityEndpointText, value); }
+        public string PurityLocationText { get => _purityLocationText; private set => SetField(ref _purityLocationText, value); }
+        public string PurityCoverageText { get => _purityCoverageText; private set => SetField(ref _purityCoverageText, value); }
+        public string PurityCheckedText { get => _purityCheckedText; private set => SetField(ref _purityCheckedText, value); }
+        public SolidColorBrush PurityScoreBrush => _purityScore >= 81 ? PurityGoodBrush : (_purityScore >= 46 ? PurityWarnBrush : PurityBadBrush);
 
         public Visibility NodesEmptyVisibility => Nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ProfilesEmptyVisibility => Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -508,7 +511,7 @@ namespace ClashUwpUI.ViewModels
                 ApplySettingsFields(state);
                 ApplyLogs(state);
                 ApplyInfoCards(state);
-                ApplyHealth(state);
+                ApplyPurity(state);
             }
             finally
             {
@@ -870,48 +873,75 @@ namespace ClashUwpUI.ViewModels
             return version;
         }
 
-        private void ApplyHealth(BackendState state)
+        private void ApplyPurity(BackendState state)
         {
-            var h = state.Health;
-            var sig = string.Join("\u001f", h.Items.Select(i => i.Id + ":" + i.Ok + ":" + i.Label + ":" + i.Detail));
-            if (sig != _healthItemsSignature)
+            var p = state.Purity;
+            var sig = string.Join("\u001f", p.Factors.Select(i => i.Id + ":" + i.Status + ":" + i.Label + ":" + i.Detail + ":" + i.Delta));
+            if (sig != _purityFactorsSignature)
             {
-                _healthItemsSignature = sig;
-                _healthItems.Clear();
-                foreach (var item in h.Items)
+                _purityFactorsSignature = sig;
+                _purityFactors.Clear();
+                foreach (var f in p.Factors)
                 {
-                    _healthItems.Add(new HealthItemViewModel
+                    _purityFactors.Add(new PurityFactorViewModel
                     {
-                        Label = item.Label,
-                        Detail = item.Detail,
-                        StatusGlyph = item.Ok ? "\uE73E" : "\uE711",
-                        StatusBrush = item.Ok ? HealthPassBrush : HealthFailBrush
+                        Label = f.Label,
+                        Detail = f.Detail,
+                        DeltaText = f.Delta < 0 ? "−" + Math.Abs(f.Delta).ToString(CultureInfo.InvariantCulture) : "",
+                        StatusGlyph = PurityGlyph(f.Status),
+                        StatusBrush = PurityBrush(f.Status)
                     });
                 }
             }
 
-            bool hasItems = h.Items.Count > 0;
-            if (_healthScore != h.Score)
+            bool hasData = p.Factors.Count > 0 && !string.IsNullOrEmpty(p.Grade);
+            if (_purityScore != p.Score)
             {
-                _healthScore = h.Score;
-                OnPropertyChanged(nameof(HealthScoreBrush));
+                _purityScore = p.Score;
+                OnPropertyChanged(nameof(PurityScoreBrush));
             }
-            HealthScoreText = hasItems ? h.Score.ToString(CultureInfo.InvariantCulture) : "—";
-            if (!hasItems)
+            PurityScoreText = hasData ? p.Score.ToString(CultureInfo.InvariantCulture) : "—";
+            PurityGradeText = hasData ? (string.IsNullOrEmpty(p.Grade) ? "—" : p.Grade) : "—";
+
+            if (p.State == "error" && !string.IsNullOrEmpty(p.Error))
             {
-                HealthVerdictText = h.State == "checking" ? "体检中…" : (h.State == "error" ? "体检失败" : "等待体检");
+                PuritySummaryText = p.Error + (hasData ? "（上次结果）" : "");
+            }
+            else if (!hasData)
+            {
+                PuritySummaryText = p.State == "checking"
+                    ? "正在多源检测…"
+                    : (!string.IsNullOrEmpty(p.Summary) ? p.Summary : "等待检测");
             }
             else
             {
-                HealthVerdictText = h.Checking ? "复检中…"
-                    : (h.Score >= 90 ? "优秀" : h.Score >= 75 ? "良好" : h.Score >= 60 ? "一般" : "需修复");
+                PuritySummaryText = p.Checking ? "复检中… " + p.Summary : p.Summary;
             }
-            HealthCheckedText = string.IsNullOrEmpty(h.CheckedAt) ? "尚未体检" : "上次体检 " + h.CheckedAt;
-            int fixable = h.Items.Count(i => !i.Ok && !string.IsNullOrEmpty(i.Fix));
-            CanRepairHealth = fixable > 0;
-            HealthHintText = fixable > 0
-                ? "发现 " + fixable + " 项可一键修复"
-                : (hasItems ? (h.Checking ? "正在复检…" : "全部正常 · 每 45 秒自动复查") : "正在检测内核、端口、出站、接管与规则");
+
+            PurityEndpointText = string.IsNullOrEmpty(p.Ip) ? "" : "出口 " + p.Ip + (p.LowConfidence && hasData ? " · 证据覆盖偏低" : "");
+            PurityLocationText = p.Location ?? "";
+            PurityCoverageText = hasData
+                ? "证据覆盖 " + (string.IsNullOrEmpty(p.Coverage) ? "—" : p.Coverage) + " · " + (p.TypeName ?? "")
+                : "";
+            PurityCheckedText = string.IsNullOrEmpty(p.CheckedAt)
+                ? ""
+                : (p.Checking ? "正在重新检测…" : "上次检测 " + p.CheckedAt + " · 5 分钟自动复检 · 倒计时 " + Math.Max(0, p.AutoRefreshIn).ToString(CultureInfo.InvariantCulture) + "s");
+        }
+
+        private static string PurityGlyph(string status)
+        {
+            if (status == "ok") return "\uE73E";
+            if (status == "bad") return "\uE711";
+            if (status == "warn") return "\uE7BA";
+            return "\uE946";
+        }
+
+        private static SolidColorBrush PurityBrush(string status)
+        {
+            if (status == "ok") return PurityGoodBrush;
+            if (status == "bad") return PurityBadBrush;
+            if (status == "warn") return PurityWarnBrush;
+            return PurityInfoBrush;
         }
 
         // ------------------------- 用户命令 -------------------------
@@ -926,15 +956,9 @@ namespace ClashUwpUI.ViewModels
             await SendCommandAsync(CreateCommand("refresh_ip"));
         }
 
-        public async void RequestHealthCheck()
+        public async void RequestPurityCheck()
         {
-            await SendCommandAsync(CreateCommand("health_check"));
-        }
-
-        public async void RequestHealthRepair()
-        {
-            if (!CanRepairHealth) return;
-            await SendCommandAsync(CreateCommand("repair_health"));
+            await SendCommandAsync(CreateCommand("purity_check"));
         }
 
         public void ToggleIpVisibility()

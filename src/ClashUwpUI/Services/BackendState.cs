@@ -22,7 +22,7 @@ namespace ClashUwpUI.Services
 
         public BackendIpInfo Ip { get; } = new BackendIpInfo();
         public BackendSystemInfo System { get; } = new BackendSystemInfo();
-        public BackendHealth Health { get; } = new BackendHealth();
+        public BackendPurity Purity { get; } = new BackendPurity();
 
         public int MixedPort { get; set; } = 17890;
         public int ControllerPort { get; set; } = 19090;
@@ -128,24 +128,33 @@ namespace ClashUwpUI.Services
                     result.System.AppVersion = Str(sys, "app_version", "");
                 }
 
-                var health = Obj(root, "health");
-                if (health != null)
+                var purity = Obj(root, "purity");
+                if (purity != null)
                 {
-                    result.Health.State = Str(health, "state", "idle");
-                    result.Health.Score = Int(health, "score", 0);
-                    result.Health.CheckedAt = Str(health, "checked_at", "");
-                    result.Health.Checking = Bool(health, "checking", false);
-                    foreach (var item in Arr(health, "items"))
+                    result.Purity.State = Str(purity, "state", "idle");
+                    result.Purity.Checking = Bool(purity, "checking", false);
+                    result.Purity.Ip = Str(purity, "ip", "");
+                    result.Purity.Score = Int(purity, "score", 0);
+                    result.Purity.Grade = Str(purity, "grade", "");
+                    result.Purity.Summary = Str(purity, "summary", "");
+                    result.Purity.CheckedAt = Str(purity, "checked_at", "");
+                    result.Purity.Location = Str(purity, "location", "");
+                    result.Purity.TypeName = Str(purity, "type", "");
+                    result.Purity.Coverage = Str(purity, "coverage", "");
+                    result.Purity.LowConfidence = Bool(purity, "low_confidence", false);
+                    result.Purity.AutoRefreshIn = Int(purity, "auto_refresh_in", 0);
+                    result.Purity.Error = Str(purity, "error", "");
+                    foreach (var item in Arr(purity, "factors"))
                     {
                         if (!(item.ValueType == JsonValueType.Object)) continue;
                         var o = item.GetObject();
-                        result.Health.Items.Add(new BackendHealthItem
+                        result.Purity.Factors.Add(new BackendPurityFactor
                         {
                             Id = Str(o, "id", ""),
                             Label = Str(o, "label", ""),
-                            Ok = Bool(o, "ok", false),
                             Detail = Str(o, "detail", ""),
-                            Fix = Str(o, "fix", "")
+                            Status = Str(o, "status", "info"),
+                            Delta = Int(o, "delta", 0)
                         });
                     }
                 }
@@ -426,21 +435,30 @@ namespace ClashUwpUI.Services
         public string AppVersion { get; set; } = "";
     }
 
-    public sealed class BackendHealth
+    public sealed class BackendPurity
     {
         public string State { get; set; } = "idle";
-        public int Score { get; set; }
-        public string CheckedAt { get; set; } = "";
         public bool Checking { get; set; }
-        public List<BackendHealthItem> Items { get; } = new List<BackendHealthItem>();
+        public string Ip { get; set; } = "";
+        public int Score { get; set; }
+        public string Grade { get; set; } = "";
+        public string Summary { get; set; } = "";
+        public string CheckedAt { get; set; } = "";
+        public string Location { get; set; } = "";
+        public string TypeName { get; set; } = "";
+        public string Coverage { get; set; } = "";
+        public bool LowConfidence { get; set; }
+        public int AutoRefreshIn { get; set; }
+        public string Error { get; set; } = "";
+        public List<BackendPurityFactor> Factors { get; } = new List<BackendPurityFactor>();
     }
 
-    public sealed class BackendHealthItem
+    public sealed class BackendPurityFactor
     {
         public string Id { get; set; } = "";
         public string Label { get; set; } = "";
-        public bool Ok { get; set; }
         public string Detail { get; set; } = "";
-        public string Fix { get; set; } = "";
+        public string Status { get; set; } = "info";
+        public int Delta { get; set; }
     }
 }
