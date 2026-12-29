@@ -47,6 +47,7 @@ namespace ClashUwpUI.Pages
 
         private void NodeGrid_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
+            Services.SquareCornerService.Apply(args.ItemContainer);
             // 首次实化条目时 ItemsPanelRoot 才可用，这里补一次布局计算。
             UpdateCardLayout();
         }

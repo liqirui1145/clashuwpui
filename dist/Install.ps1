@@ -4,7 +4,7 @@
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
-$bundle = Join-Path $here 'ClashUwpUI_1.2.1.0_x64.appxbundle'
+$bundle = Join-Path $here 'ClashUwpUI_1.3.1.0_x64.appxbundle'
 $cer = Join-Path $here 'ClashUwpUI-Dev.cer'
 
 if (-not (Test-Path $bundle)) {

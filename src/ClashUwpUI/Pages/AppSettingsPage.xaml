@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ClashUwpUI.Controls"
-    NavigationCacheMode="Required"
+    NavigationCacheMode="Disabled"
     Background="{ThemeResource ClashWindowBackgroundBrush}">
 
     <!--
@@ -242,7 +242,7 @@
 
                     <Border
                         Padding="16"
-                        CornerRadius="2"
+                        CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
                         BorderBrush="{ThemeResource ClashDividerBrush}"
                         BorderThickness="1">

@@ -127,7 +127,7 @@
                     <Frame
                         x:Name="ContentFrame"
                         Grid.Row="1"
-                        CacheSize="4"
+                        CacheSize="0"
                         Margin="0"
                         HorizontalAlignment="Stretch"
                         VerticalAlignment="Stretch"/>

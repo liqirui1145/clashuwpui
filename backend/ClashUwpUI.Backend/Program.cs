@@ -127,6 +127,10 @@ internal sealed class BackendHost
     private bool _watchdogEnabled;
     private bool _suspensionNoticeLogged;
     private bool _runningTun;
+    private TrayIcon? _tray;
+    private bool _quitRequested;
+    private readonly string _stopFlagPath;
+    private DateTime _lastWorkingSetTrimUtc = DateTime.MinValue;
     private bool _exitRequested;
     private readonly bool _isElevated;
     private readonly string _elevateAttemptPath;
@@ -172,6 +176,7 @@ internal sealed class BackendHost
         _watchdogEnabled = args.Any(a => string.Equals(a, "--watchdog", StringComparison.OrdinalIgnoreCase));
         _isElevated = IsProcessElevated();
         _elevateAttemptPath = Path.Combine(_stateDir, "elevate.attempt");
+        _stopFlagPath = Path.Combine(_stateDir, "stop.flag");
 
         // 控制器与订阅下载都不走系统代理，避免开启系统代理后形成回环。
         _http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
@@ -270,6 +275,16 @@ internal sealed class BackendHost
 
         LoadSettings();
         LoadProfiles();
+        try
+        {
+            if (File.Exists(_stopFlagPath))
+            {
+                File.Delete(_stopFlagPath);
+            }
+        }
+        catch
+        {
+        }
         if (string.IsNullOrWhiteSpace(_settings.Secret))
         {
             _settings.Secret = GenerateSecret();
@@ -316,44 +331,10 @@ internal sealed class BackendHost
             }
         }
 
+        StartTray();
+
         while (true)
         {
-            if (_watchdogEnabled)
-            {
-                DateTime lastHeartbeat;
-                try
-                {
-                    lastHeartbeat = File.Exists(_heartbeatPath) ? File.GetLastWriteTimeUtc(_heartbeatPath) : _startedUtc;
-                }
-                catch
-                {
-                    lastHeartbeat = DateTime.UtcNow;
-                }
-
-                if (DateTime.UtcNow - lastHeartbeat > TimeSpan.FromSeconds(30))
-                {
-                    if (IsUiProcessAlive())
-                    {
-                        // UWP 最小化后会被系统挂起，轮询与心跳暂停，但进程仍在；此时保持代理运行。
-                        if (!_suspensionNoticeLogged)
-                        {
-                            _suspensionNoticeLogged = true;
-                            Log("info", "界面心跳暂停但 UWP 进程仍在（应用可能已最小化挂起），保持内核运行。");
-                        }
-                    }
-                    else
-                    {
-                        Log("info", "界面已关闭（心跳超时且找不到 UWP 进程），后台宿主退出并恢复系统代理。");
-                        await ShutdownCoreAsync();
-                        return;
-                    }
-                }
-                else
-                {
-                    _suspensionNoticeLogged = false;
-                }
-            }
-
             try
             {
                 await ProcessCommandsAsync();
@@ -361,11 +342,43 @@ internal sealed class BackendHost
                 {
                     Log("info", "已移交管理员实例，后台宿主退出。");
                     await ShutdownCoreAsync();
+                    _tray?.Dispose();
+                    _tray = null;
+                    return;
+                }
+                if (_quitRequested)
+                {
+                    Log("info", "收到托盘退出请求，正在关闭内核、恢复系统代理并退出。");
+                    await ShutdownCoreAsync();
+                    _status = "stopped";
+                    _error = "";
+                    WriteState();
+                    try
+                    {
+                        File.WriteAllText(_stopFlagPath, DateTime.UtcNow.ToString("O"));
+                    }
+                    catch
+                    {
+                    }
+
+                    _tray?.Dispose();
+                    _tray = null;
                     return;
                 }
                 await TickCoreAsync();
                 await RefreshControllerAsync();
                 WriteState();
+
+                // 空闲时低位回收工作集：让托盘后台与 mihomo 的常驻内存尽量低。
+                if (DateTime.UtcNow - _lastWorkingSetTrimUtc > TimeSpan.FromSeconds(15))
+                {
+                    _lastWorkingSetTrimUtc = DateTime.UtcNow;
+                    NativeMemoryTrim.TrimSelf();
+                    if (_core != null && !_core.HasExited)
+                    {
+                        NativeMemoryTrim.TrimProcess(_core.Id);
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -458,6 +471,49 @@ internal sealed class BackendHost
         try { _mutex?.ReleaseMutex(); } catch { }
         try { _mutex?.Dispose(); } catch { }
         _mutex = null;
+    }
+
+    private void StartTray()
+    {
+        try
+        {
+            string family = GetPackageFamilyName();
+            string exe = Environment.ProcessPath ?? "";
+            _tray = new TrayIcon(_stateDir, family, exe, (level, message) => Log(level, message));
+            _tray.Start();
+            if (_tray.IsActive)
+            {
+                Log("info", "系统托盘图标已就绪；关闭主窗口后后台将在托盘继续运行。");
+            }
+            else
+            {
+                Log("warning", "系统托盘图标不可用（Shell_NotifyIcon 失败）；后台仍会继续运行，但只能通过任务管理器结束。");
+            }
+        }
+        catch (Exception ex)
+        {
+            _tray = null;
+            Log("warning", "创建系统托盘图标失败：" + ex.Message);
+        }
+    }
+
+    /// <summary>从状态目录 ...\Packages\&lt;FamilyName&gt;\LocalState\Backend 推导包 FamilyName，用于托盘“打开主界面”。</summary>
+    private string GetPackageFamilyName()
+    {
+        try
+        {
+            DirectoryInfo? localState = new DirectoryInfo(_stateDir).Parent;
+            string? family = localState?.Parent?.Name;
+            if (!string.IsNullOrEmpty(family) && family.StartsWith("ClashUwpUI_", StringComparison.OrdinalIgnoreCase))
+            {
+                return family;
+            }
+        }
+        catch
+        {
+        }
+
+        return "";
     }
 
     private static bool IsProcessElevated()
@@ -1412,6 +1468,14 @@ internal sealed class BackendHost
                 HandleSetSystemProxy(GetBool(root, "enabled", false));
                 break;
 
+            case "set_tun":
+                HandleSetTun(GetBool(root, "enabled", _settings.TunEnabled));
+                break;
+
+            case "quit":
+                _quitRequested = true;
+                break;
+
             case "select_group":
                 HandleSelectGroup(GetString(root, "group", ""));
                 break;
@@ -1522,6 +1586,33 @@ internal sealed class BackendHost
             SaveSettings();
             Log("error", "切换系统代理失败：" + ex.Message);
         }
+    }
+
+    /// <summary>托盘菜单切换 TUN：只改 TUN 开关；首次启用由管理员实例接管。</summary>
+    private void HandleSetTun(bool enabled)
+    {
+        if (_settings.TunEnabled == enabled)
+        {
+            return;
+        }
+
+        _settings.TunEnabled = enabled;
+        SaveSettings();
+
+        if (enabled && !_isElevated)
+        {
+            if (TryElevateForTun())
+            {
+                _exitRequested = true;
+                return;
+            }
+            // 提权失败时 TryElevateForTun 已把 TunEnabled 回退为 false。
+        }
+
+        Log("info", enabled
+            ? $"TUN 模式已开启（栈：{_settings.TunStack}），正在重启内核以生效。"
+            : "TUN 模式已关闭，正在重启内核以生效。");
+        RequestRestart("托盘切换 TUN 模式。");
     }
 
     private void HandleSelectGroup(string group)

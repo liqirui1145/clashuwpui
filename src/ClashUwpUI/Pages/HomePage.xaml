@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:ClashUwpUI.Controls"
-    NavigationCacheMode="Required"
+    NavigationCacheMode="Disabled"
     Background="{ThemeResource ClashWindowBackgroundBrush}">
 
     <!--
@@ -110,7 +110,7 @@
                             <!-- 当前配置卡片 -->
                             <Border
                                 Padding="16"
-                                CornerRadius="2"
+                                CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
                                 BorderBrush="{ThemeResource ClashDividerBrush}"
                                 BorderThickness="1"
@@ -122,7 +122,7 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                            <Border Width="28" Height="28" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                            <Border Width="28" Height="28" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                                 <TextBlock
                                                     Text="&#xE896;"
                                                     Style="{StaticResource ClashIconGlyphStyle}"
@@ -138,7 +138,7 @@
                                                 VerticalAlignment="Center"
                                                 AutomationProperties.HeadingLevel="Level2"/>
                                         </StackPanel>
-                                        <Border Grid.Column="1" Padding="8,2,8,2" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}" VerticalAlignment="Center">
+                                        <Border Grid.Column="1" Padding="8,2,8,2" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" VerticalAlignment="Center">
                                             <TextBlock Text="当前配置" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         </Border>
                                     </Grid>
@@ -166,7 +166,7 @@
                             <!-- 网络设置卡片 -->
                             <Border
                                 Padding="16,12,16,12"
-                                CornerRadius="2"
+                                CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
                                 BorderBrush="{ThemeResource ClashDividerBrush}"
                                 BorderThickness="1"
@@ -221,7 +221,7 @@
                             <!-- 代理模式卡片 -->
                             <Border
                                 Padding="16,12,16,12"
-                                CornerRadius="2"
+                                CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
                                 BorderBrush="{ThemeResource ClashDividerBrush}"
                                 BorderThickness="1"
@@ -270,7 +270,7 @@
                             <!-- 运行状态卡片 -->
                             <Border
                                 Padding="16,12,16,12"
-                                CornerRadius="2"
+                                CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
                                 BorderBrush="{ThemeResource ClashDividerBrush}"
                                 BorderThickness="1"
@@ -304,7 +304,7 @@
                     <!-- 流量统计卡片 -->
                     <Border
                         Padding="16"
-                        CornerRadius="2"
+                        CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
                         BorderBrush="{ThemeResource ClashDividerBrush}"
                         BorderThickness="1"
@@ -342,37 +342,37 @@
                                     <RowDefinition Height="Auto"/>
                                 </Grid.RowDefinitions>
 
-                                <Border x:Name="TileUploadSpeed" Grid.Row="0" Grid.Column="0" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                <Border x:Name="TileUploadSpeed" Grid.Row="0" Grid.Column="0" Padding="12,8,12,8" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="上传速度" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         <TextBlock Text="{x:Bind ViewModel.UploadSpeedText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="TileDownloadSpeed" Grid.Row="0" Grid.Column="1" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                <Border x:Name="TileDownloadSpeed" Grid.Row="0" Grid.Column="1" Padding="12,8,12,8" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="下载速度" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         <TextBlock Text="{x:Bind ViewModel.DownloadSpeedText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="TileConnections" Grid.Row="0" Grid.Column="2" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                <Border x:Name="TileConnections" Grid.Row="0" Grid.Column="2" Padding="12,8,12,8" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="活动连接" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         <TextBlock Text="{x:Bind ViewModel.ConnectionCountText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="TileUploadTotal" Grid.Row="1" Grid.Column="0" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                <Border x:Name="TileUploadTotal" Grid.Row="1" Grid.Column="0" Padding="12,8,12,8" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="上传量" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         <TextBlock Text="{x:Bind ViewModel.UploadTotalText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="TileDownloadTotal" Grid.Row="1" Grid.Column="1" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                <Border x:Name="TileDownloadTotal" Grid.Row="1" Grid.Column="1" Padding="12,8,12,8" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="下载量" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         <TextBlock Text="{x:Bind ViewModel.DownloadTotalText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
                                     </StackPanel>
                                 </Border>
-                                <Border x:Name="TileMemory" Grid.Row="1" Grid.Column="2" Padding="12,8,12,8" CornerRadius="2" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                <Border x:Name="TileMemory" Grid.Row="1" Grid.Column="2" Padding="12,8,12,8" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
                                     <StackPanel Spacing="2">
                                         <TextBlock Text="内核内存" Style="{StaticResource ClashCaptionTextStyle}"/>
                                         <TextBlock Text="{x:Bind ViewModel.MemoryUsageText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>

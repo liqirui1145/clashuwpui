@@ -1,5 +1,6 @@
 using System;
 using ClashUwpUI.Pages;
+using ClashUwpUI.Services;
 using ClashUwpUI.ViewModels;
 using Windows.Foundation;
 using Windows.UI.Core;
@@ -21,6 +22,7 @@ namespace ClashUwpUI
         {
             InitializeComponent();
             Loaded += OnLoaded;
+            ContentFrame.Navigated += (s, e) => SquareCornerService.Apply(ContentFrame);
         }
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
@@ -31,6 +33,7 @@ namespace ClashUwpUI
 
             // 启动 AccentColor 监听与 Acrylic/Reveal 的平台回退监听（只启动一次）。
             app.AttachThemeServices(RootLayout);
+            SquareCornerService.Apply(RootLayout);
 
             // 规范：Layout / effective pixels — https://learn.microsoft.com/en-us/windows/apps/design/layout/
             // 窗口启动时请求 1024 x 720，直接展示 NavigationView Expanded（Docked 左栏）形态；
@@ -61,6 +64,7 @@ namespace ClashUwpUI
             {
                 RootNav.SelectedItem = HomeNavItem;
                 NavigateToTag("home");
+                SquareCornerService.Apply(RootLayout);
             });
         }
 

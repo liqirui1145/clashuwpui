@@ -20,7 +20,7 @@
     <Identity
         Name="ClashUwpUI"
         Publisher="CN=ClashUwpUI Dev"
-        Version="1.2.1.0"/>
+        Version="1.3.1.0"/>
 
     <!-- Windows Phone 时代遗留的可忽略标识；保留它可满足 UWP 打包目标对 mp 命名空间的校验。 -->
     <mp:PhoneIdentity

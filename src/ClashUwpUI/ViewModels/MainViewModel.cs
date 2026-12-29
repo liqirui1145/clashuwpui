@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
@@ -125,7 +126,7 @@ namespace ClashUwpUI.ViewModels
             : "—";
         public string NodeCountText { get => _nodeCountText; private set => SetField(ref _nodeCountText, value); }
         public bool IsBackendRunning { get => _isBackendRunning; private set => SetField(ref _isBackendRunning, value); }
-        public string AppVersionText => "ClashUwpUI 1.2.1 · Mihomo 内核模式";
+        public string AppVersionText => "ClashUwpUI 1.3.1 · Mihomo 内核模式";
 
         public Visibility NodesEmptyVisibility => Nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ProfilesEmptyVisibility => Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -327,6 +328,19 @@ namespace ClashUwpUI.ViewModels
         {
             try
             {
+                // 用户从小托盘“退出”后重新打开主界面时，先清掉 stop.flag 再拉起后台。
+                try
+                {
+                    var stopFlag = Path.Combine(_backend.StateDirectory, "stop.flag");
+                    if (File.Exists(stopFlag))
+                    {
+                        File.Delete(stopFlag);
+                    }
+                }
+                catch
+                {
+                }
+
                 await _backend.StartAsync();
             }
             catch (Exception ex)
@@ -344,9 +358,19 @@ namespace ClashUwpUI.ViewModels
                     await _backend.WriteHeartbeatAsync();
 
                     // 后台退出、被结束后，由 UWP 自动重新拉起（同一时刻最多每 3 秒一次）。
+                    // 但若用户是从托盘菜单明确“退出”，后台会写 stop.flag，此时不再自动拉起。
+                    bool userStopped = false;
+                    try
+                    {
+                        userStopped = File.Exists(Path.Combine(_backend.StateDirectory, "stop.flag"));
+                    }
+                    catch
+                    {
+                    }
+
                     var lastWrite = _backend.GetStateLastWriteTimeUtc();
                     bool stale = !lastWrite.HasValue || (DateTime.UtcNow - lastWrite.Value) > TimeSpan.FromSeconds(3);
-                    if (stale && DateTime.UtcNow > _nextLaunchUtc)
+                    if (stale && !userStopped && DateTime.UtcNow > _nextLaunchUtc)
                     {
                         _nextLaunchUtc = DateTime.UtcNow.AddSeconds(3);
                         await LaunchBackendAsync();
