@@ -109,7 +109,7 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.7.6";
+        private string _appVersionShort = "v1.7.7";
 
         // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
         private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
@@ -171,8 +171,37 @@ namespace ClashUwpUI.ViewModels
         public string IpAddressText => string.IsNullOrEmpty(_ipAddress) ? "—" : (_ipRevealed ? _ipAddress : "••••••••••••");
         public string IpEyeGlyph => _ipRevealed ? "\uED1A" : "\uE890";
         public string IpEyeLabel => _ipRevealed ? "隐藏 IP" : "显示 IP";
+        // 屏幕阅读器可读名称：界面上的“••••••”或单独数字对读屏器不友好，这里给出带上下文的完整描述。
+        public string IpAddressAccessibleText
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(_ipAddress)) return "出口 IP 地址：尚未获取";
+                return _ipRevealed
+                    ? "出口 IP 地址：" + _ipAddress
+                    : "出口 IP 地址已隐藏，按“显示 IP”按钮可朗读具体地址";
+            }
+        }
+        public string IpCountryCodeAccessibleText
+        {
+            get
+            {
+                var code = _ipCountryCode ?? "";
+                return (code.Length == 0 || code == "··") ? "国家或地区代码：未知" : "国家或地区代码：" + code;
+            }
+        }
         public string IpCountryText { get => _ipCountry; private set => SetField(ref _ipCountry, value); }
-        public string IpCountryCodeText { get => _ipCountryCode; private set => SetField(ref _ipCountryCode, value); }
+        public string IpCountryCodeText
+        {
+            get => _ipCountryCode;
+            private set
+            {
+                if (_ipCountryCode == value) return;
+                _ipCountryCode = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IpCountryCodeAccessibleText));
+            }
+        }
         public string IpServiceText { get => _ipService; private set => SetField(ref _ipService, value); }
         public string IpOrgText { get => _ipOrg; private set => SetField(ref _ipOrg, value); }
         public string IpLocationText { get => _ipLocation; private set => SetField(ref _ipLocation, value); }
@@ -201,8 +230,34 @@ namespace ClashUwpUI.ViewModels
 
         // ------------------------- 首页 IP 纯净度检测 -------------------------
         public ObservableCollection<PurityFactorViewModel> PurityFactors => _purityFactors;
-        public string PurityScoreText { get => _purityScoreText; private set => SetField(ref _purityScoreText, value); }
-        public string PurityGradeText { get => _purityGradeText; private set => SetField(ref _purityGradeText, value); }
+        public string PurityScoreText
+        {
+            get => _purityScoreText;
+            private set
+            {
+                if (_purityScoreText == value) return;
+                _purityScoreText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(PurityScoreAccessibleText));
+            }
+        }
+        public string PurityGradeText
+        {
+            get => _purityGradeText;
+            private set
+            {
+                if (_purityGradeText == value) return;
+                _purityGradeText = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(PurityGradeAccessibleText));
+            }
+        }
+        public string PurityScoreAccessibleText => (string.IsNullOrEmpty(_purityScoreText) || _purityScoreText == "—")
+            ? "纯净度评分：暂无（证据不足）"
+            : "纯净度评分：" + _purityScoreText + " 分";
+        public string PurityGradeAccessibleText => (string.IsNullOrEmpty(_purityGradeText) || _purityGradeText == "—")
+            ? "纯净度等级：暂无"
+            : "纯净度等级：" + _purityGradeText;
         public string PuritySummaryText { get => _puritySummaryText; private set => SetField(ref _puritySummaryText, value); }
         public string PurityEndpointText { get => _purityEndpointText; private set => SetField(ref _purityEndpointText, value); }
         public string PurityLocationText { get => _purityLocationText; private set => SetField(ref _purityLocationText, value); }
@@ -813,6 +868,7 @@ namespace ClashUwpUI.ViewModels
                 {
                     _ipAddress = ip.Ip;
                     OnPropertyChanged(nameof(IpAddressText));
+                    OnPropertyChanged(nameof(IpAddressAccessibleText));
                 }
                 IpCountryText = string.IsNullOrEmpty(ip.Country) ? "—" : ip.Country;
                 IpCountryCodeText = string.IsNullOrEmpty(ip.CountryCode) ? "··" : ip.CountryCode.ToUpperInvariant();
@@ -836,6 +892,7 @@ namespace ClashUwpUI.ViewModels
                 {
                     _ipAddress = "";
                     OnPropertyChanged(nameof(IpAddressText));
+                    OnPropertyChanged(nameof(IpAddressAccessibleText));
                 }
                 IpFooterText = ipState == "loading"
                     ? "正在获取 IP 信息…"
@@ -866,7 +923,7 @@ namespace ClashUwpUI.ViewModels
             OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
             RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
             AutostartEnabled = sys.Autostart;
-                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.7.6" : "v" + sys.AppVersion;
+                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.7.7" : "v" + sys.AppVersion;
         }
 
         private static string FormatCoreDisplayVersion(string raw)
@@ -973,6 +1030,7 @@ namespace ClashUwpUI.ViewModels
         {
             _ipRevealed = !_ipRevealed;
             OnPropertyChanged(nameof(IpAddressText));
+            OnPropertyChanged(nameof(IpAddressAccessibleText));
             OnPropertyChanged(nameof(IpEyeGlyph));
             OnPropertyChanged(nameof(IpEyeLabel));
         }

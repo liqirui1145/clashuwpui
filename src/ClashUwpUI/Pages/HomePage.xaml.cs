@@ -1,6 +1,8 @@
 using System;
+using System.ComponentModel;
 using ClashUwpUI.ViewModels;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 
 namespace ClashUwpUI.Pages
@@ -27,11 +29,47 @@ namespace ClashUwpUI.Pages
         {
             UpdateTrafficChart();
             _trafficTimer.Start();
+            ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+            ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         }
 
         private void HomePage_Unloaded(object sender, RoutedEventArgs e)
         {
             _trafficTimer.Stop();
+            ViewModel.PropertyChanged -= ViewModel_PropertyChanged;
+        }
+
+        /// <summary>
+        /// 屏幕阅读器实时播报：内核状态与 IP 纯净度结论变化时，对已设置 LiveSetting 的文本触发 LiveRegionChanged。
+        /// </summary>
+        private void ViewModel_PropertyChanged(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.BackendStatusText))
+            {
+                RaiseLiveRegion(BackendStatusValueText);
+            }
+            else if (e.PropertyName == nameof(MainViewModel.PuritySummaryText))
+            {
+                RaiseLiveRegion(PuritySummaryTextBlock);
+            }
+        }
+
+        private static void RaiseLiveRegion(FrameworkElement element)
+        {
+            if (element == null)
+            {
+                return;
+            }
+
+            try
+            {
+                var peer = FrameworkElementAutomationPeer.FromElement(element)
+                    ?? FrameworkElementAutomationPeer.CreatePeerForElement(element);
+                peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
+            catch
+            {
+            }
         }
 
         private void UpdateTrafficChart()

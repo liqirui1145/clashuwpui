@@ -26,7 +26,7 @@
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/ClashUwpUI_1.7.6.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/ClashUwpUI_1.7.7.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
 | `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
 | `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
@@ -210,6 +210,10 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 ## 无障碍
 
 - 交互控件设置 `AutomationProperties.Name` / `HelpText`，标题设置 `HeadingLevel`。
+- 数值文本的读屏名称（1.7.7）：首页 IP 纯净度评分、纯净度等级、国家或地区代码、出口 IP 四个数值 TextBlock 不再用固定标签覆盖实际值，而是绑定带上下文的动态 `AutomationProperties.Name`（由 `MainViewModel` 的 `PurityScoreAccessibleText` / `PurityGradeAccessibleText` / `IpCountryCodeAccessibleText` / `IpAddressAccessibleText` 生成）。例如评分读作“纯净度评分：88 分”或“纯净度评分：暂无（证据不足）”，国家代码读作“国家或地区代码：CN”，IP 隐藏时读作“出口 IP 地址已隐藏，按“显示 IP”按钮可朗读具体地址”，点击显示后读作“出口 IP 地址：x.x.x.x”。
+- 实时区域（1.7.7）：首页“内核状态”与 IP 纯净度结论（`PuritySummaryText`）TextBlock 设置 `AutomationProperties.LiveSetting="Polite"`，`HomePage` 在 `ViewModel.PropertyChanged` 中响应变化并显式对对应 TextBlock 触发 `AutomationEvents.LiveRegionChanged`，Narrator 等读屏器会朗读内核状态变化与纯度检测结论；关于页“已复制到剪贴板”提示同样设置 LiveSetting 并在复制后触发事件。
+- 补充 HelpText（1.7.7）：Rule / Global / Direct 三个模式单选的用途说明；TUN 开关的用途与 UAC 提示；出口 IP 显示/隐藏眼睛按钮的说明；流量折线图已有“实时流量图 / 最近约 30 秒的上传与下载速率折线图”名称与说明。
+- 装饰性图标继续全部排除在无障碍树外：纯度证据行的状态 FontIcon 与所有 MDL2 字形 TextBlock 均标记 `AccessibilityView="Raw"`；带名称的卡片 Border 作为 Group 暴露（当前配置 / 代理模式 / 网络设置 / 运行状态 / IP 纯净度检测 / 流量统计 / IP 信息 / Clash 信息 / 系统信息 / 应用信息 / 项目与反馈 / 数据来源与声明 / 策略组控制）。
 - ListView 容器名称与说明在 `ContainerContentChanging` 时由 `Controls\ListItemAccessibility.cs` 显式赋值（= 项名称 / 副标题），因为打包 XAML 下 `ItemContainerStyle` 里的 `{Binding}` 不生效；模板内正文标为 `Raw` 避免重复朗读。实测节点项读作“节点名 + 协议 + 延迟”，配置档案项读作“名称 + 远程订阅/主机/更新时间/大小”，连接项读作“目标 + 协议 + 规则 + 链路”。
 - 自定义 ListViewItem 模板含 2px 焦点环；原生 ToggleSwitch / ComboBox / RadioButton / TextBox / CommandBar 保留 UWP 的 Tab 与键盘行为；高对比度下全部改用系统窗口色 / 文本色。
 
@@ -267,6 +271,11 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
   - 修改后再次点击“启动 Steam++”仍正常：日志 `正在启动 Steam++（Watt Toolkit）：开始应用 4651ED44255E.47979655102CE_k6txddmbb6c52!App`。
   - 托盘退出（与托盘菜单相同的 `quit` 命令）：后台 0.5 秒内写出 `state stopped` 与 `stop.flag`，1 秒内 UWP 主窗口、`ClashUwpUI.Backend` 与 `mihomo` 全部结束、窗口句柄消失，日志“收到托盘退出请求，正在关闭内核、恢复系统代理并退出。”“已关闭 UWP 主窗口/主程序进程。”；重新打开应用后主窗口 0.7 秒恢复，后台自动重建、`stop.flag` 清除、订阅/设置/节点保留。
   - 从 1.7.5.0 原位升级到 1.7.6.0：真实订阅（59933 B）、3 策略组、522 规则、节点 `美国-美西极速-rl(主力E)gemini` 与设置保留；升级后标准权限、TUN 关闭、系统代理开启。
+- 1.7.7.0 无障碍（屏幕阅读器）优化实测（Windows 10 19045）：
+  - 数值文本读屏名称：UI Automation 读取首页文本节点确认，固定标签覆盖已改为带上下文的动态名称——“纯净度评分：暂无（证据不足）”（有分数时为“纯净度评分：88 分”）、“纯净度等级：暂无”（有等级时为“纯净度等级：A”）、“国家或地区代码：CN”、“出口 IP 地址已隐藏，按“显示 IP”按钮可朗读具体地址”；点击“显示 IP”后变为“出口 IP 地址：2409:8a28:…:b82”，再点“隐藏 IP”恢复；遮罩圆点不再作为单独文本暴露；旧的固定名“IP 纯净度评分 / 纯净度等级 / 国家或地区代码 / 出口 IP 地址”不再单独存在。
+  - HelpText：UIA 读到 Rule / Global / Direct 单选的用途说明、TUN 开关用途与 UAC 提示、系统代理开关说明、显示/隐藏 IP 眼睛按钮“切换出口 IP 是否明文显示”。
+  - 实时区域：首页“内核状态”与 IP 纯净度结论 TextBlock 设置 `AutomationProperties.LiveSetting="Polite"`，`HomePage` 订阅 `ViewModel.PropertyChanged` 并在 `BackendStatusText` / `PuritySummaryText` 变化时显式调用 `RaiseAutomationEvent(AutomationEvents.LiveRegionChanged)`；关于页复制提示同样设置 LiveSetting 并在复制后触发事件。实测触发 IP 刷新 / 显示隐藏 / 纯度重检（26.4 秒完成，来源不足时显示“纯净度评分：暂无（证据不足）”）、关于页复制仓库地址后应用运行正常、剪贴板内容正确、提示文本“已复制到剪贴板”存在。受本机 UIA 客户端限制未直接读取 LiveSetting 属性值，也未用 Narrator 做听感测试；按 XAML 属性、显式事件代码路径与 UIA 名称 / HelpText 验证。
+  - 其余回归：运行时逐页 UIA 扫描（首页 / 代理 / 订阅 / 连接 / 规则 / 日志 / 设置 / 关于）所有 Button / Edit / ComboBox / RadioButton / ListItem / ListView 均有非空 Name；装饰性 MDL2 字形仍全部 Raw；从 1.7.6.0 原位升级到 1.7.7.0 保留真实订阅（59933 B）、3 策略组、522 规则、节点与设置，标准权限、TUN 关闭、系统代理开启。
 - UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
 - 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
 - 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。

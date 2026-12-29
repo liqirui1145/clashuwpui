@@ -2,6 +2,7 @@ using System;
 using ClashUwpUI.ViewModels;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Automation.Peers;
 using Windows.UI.Xaml.Controls;
 
 namespace ClashUwpUI.Pages
@@ -30,6 +31,17 @@ namespace ClashUwpUI.Pages
             catch
             {
                 CopyHint.Text = "复制失败，请手动选择链接复制";
+            }
+
+            // 屏幕阅读器实时播报复制结果。
+            try
+            {
+                var peer = FrameworkElementAutomationPeer.FromElement(CopyHint)
+                    ?? FrameworkElementAutomationPeer.CreatePeerForElement(CopyHint);
+                peer?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
+            catch
+            {
             }
         }
     }

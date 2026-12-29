@@ -154,7 +154,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.7.6";
+    private const string AppVersion = "1.7.7";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;

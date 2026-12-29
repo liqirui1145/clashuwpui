@@ -232,7 +232,8 @@
                                         IsChecked="{x:Bind ViewModel.IsRuleMode, Mode=OneWay}"
                                         Checked="ModeButton_Checked"
                                         HorizontalAlignment="Stretch"
-                                        AutomationProperties.Name="Rule 规则模式"/>
+                                        AutomationProperties.Name="Rule 规则模式"
+                                        AutomationProperties.HelpText="按规则列表分流：命中规则走对应策略组，未命中走最终 MATCH 规则"/>
                                     <RadioButton
                                         Grid.Column="1"
                                         GroupName="HomeModeGroup"
@@ -241,7 +242,8 @@
                                         IsChecked="{x:Bind ViewModel.IsGlobalMode, Mode=OneWay}"
                                         Checked="ModeButton_Checked"
                                         HorizontalAlignment="Stretch"
-                                        AutomationProperties.Name="Global 全局模式"/>
+                                        AutomationProperties.Name="Global 全局模式"
+                                        AutomationProperties.HelpText="所有流量走 GLOBAL 策略组的当前节点"/>
                                     <RadioButton
                                         Grid.Column="2"
                                         GroupName="HomeModeGroup"
@@ -250,7 +252,8 @@
                                         IsChecked="{x:Bind ViewModel.IsDirectMode, Mode=OneWay}"
                                         Checked="ModeButton_Checked"
                                         HorizontalAlignment="Stretch"
-                                        AutomationProperties.Name="Direct 直连模式"/>
+                                        AutomationProperties.Name="Direct 直连模式"
+                                        AutomationProperties.HelpText="所有流量直连，不经过代理"/>
                                 </Grid>
                                 <TextBlock Text="{x:Bind ViewModel.ModeSummaryText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}"/>
                             </StackPanel>
@@ -307,7 +310,8 @@
                                         OnContent="开启"
                                         OffContent="关闭"
                                         Toggled="TunToggle_Toggled"
-                                        AutomationProperties.Name="TUN 模式"/>
+                                        AutomationProperties.Name="TUN 模式"
+                                        AutomationProperties.HelpText="开启或关闭虚拟网卡接管整机流量；首次启用需要管理员权限"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -327,7 +331,7 @@
                                 <TextBlock Text="运行状态" Style="{StaticResource ClashSubtitleTextStyle}" AutomationProperties.HeadingLevel="Level2"/>
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="内核状态" Style="{StaticResource ClashCaptionTextStyle}"/>
-                                    <TextBlock Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>
+                                    <TextBlock x:Name="BackendStatusValueText" Text="{x:Bind ViewModel.BackendStatusText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" AutomationProperties.LiveSetting="Polite"/>
                                     <TextBlock Text="{x:Bind ViewModel.BackendStatusDetailText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
                                 </StackPanel>
                                 <Grid ColumnSpacing="12">
@@ -404,7 +408,7 @@
                                             FontWeight="SemiBold"
                                             LineHeight="84"
                                             Foreground="{x:Bind ViewModel.PurityScoreBrush, Mode=OneWay}"
-                                            AutomationProperties.Name="IP 纯净度评分"/>
+                                            AutomationProperties.Name="{x:Bind ViewModel.PurityScoreAccessibleText, Mode=OneWay}"/>
                                         <TextBlock Text="分" Style="{StaticResource ClashBodyTextStyle}" VerticalAlignment="Bottom" Margin="0,0,0,14"/>
                                     </StackPanel>
                                     <Border Width="60" Height="60" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" BorderBrush="{x:Bind ViewModel.PurityScoreBrush, Mode=OneWay}" BorderThickness="1" VerticalAlignment="Center">
@@ -416,11 +420,11 @@
                                             Foreground="{x:Bind ViewModel.PurityScoreBrush, Mode=OneWay}"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.Name="纯净度等级"/>
+                                            AutomationProperties.Name="{x:Bind ViewModel.PurityGradeAccessibleText, Mode=OneWay}"/>
                                     </Border>
                                 </StackPanel>
                                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="{x:Bind ViewModel.PuritySummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="PuritySummaryTextBlock" Text="{x:Bind ViewModel.PuritySummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                                     <TextBlock Text="{x:Bind ViewModel.PurityEndpointText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
                                     <TextBlock Text="{x:Bind ViewModel.PurityLocationText, Mode=OneWay}" Style="{StaticResource ClashCaptionTextStyle}" TextWrapping="Wrap"/>
                                 </StackPanel>
@@ -436,7 +440,7 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <FontIcon Grid.Column="0" Glyph="{x:Bind StatusGlyph}" FontSize="12" Foreground="{x:Bind StatusBrush}" VerticalAlignment="Center"/>
+                                            <FontIcon Grid.Column="0" Glyph="{x:Bind StatusGlyph}" FontSize="12" Foreground="{x:Bind StatusBrush}" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                                             <TextBlock Grid.Column="1" Text="{x:Bind Label}" Style="{StaticResource ClashBodyTextStyle}" Width="112" VerticalAlignment="Center"/>
                                             <TextBlock Grid.Column="2" Text="{x:Bind Detail}" Style="{StaticResource ClashBodyTextStyle}" Foreground="{ThemeResource ClashTextSecondaryBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind Detail}"/>
                                             <TextBlock Grid.Column="3" Text="{x:Bind DeltaText}" Style="{StaticResource ClashBodyStrongTextStyle}" Foreground="{x:Bind StatusBrush}" VerticalAlignment="Center"/>
@@ -606,7 +610,7 @@
                                             FontWeight="SemiBold"
                                             HorizontalAlignment="Center"
                                             VerticalAlignment="Center"
-                                            AutomationProperties.Name="国家或地区代码"/>
+                                            AutomationProperties.Name="{x:Bind ViewModel.IpCountryCodeAccessibleText, Mode=OneWay}"/>
                                     </Border>
                                     <TextBlock
                                         Grid.Column="1"
@@ -628,14 +632,15 @@
                                         Style="{StaticResource ClashBodyStrongTextStyle}"
                                         VerticalAlignment="Center"
                                         TextTrimming="CharacterEllipsis"
-                                        AutomationProperties.Name="出口 IP 地址"/>
+                                        AutomationProperties.Name="{x:Bind ViewModel.IpAddressAccessibleText, Mode=OneWay}"/>
                                     <Button
                                         Grid.Column="2"
                                         Style="{StaticResource ClashButtonStyle}"
                                         Padding="8,4,8,4"
                                         Click="IpEye_Click"
                                         ToolTipService.ToolTip="{x:Bind ViewModel.IpEyeLabel, Mode=OneWay}"
-                                        AutomationProperties.Name="{x:Bind ViewModel.IpEyeLabel, Mode=OneWay}">
+                                        AutomationProperties.Name="{x:Bind ViewModel.IpEyeLabel, Mode=OneWay}"
+                                        AutomationProperties.HelpText="切换出口 IP 是否明文显示">
                                         <FontIcon Glyph="{x:Bind ViewModel.IpEyeGlyph, Mode=OneWay}" FontSize="15"/>
                                     </Button>
                                 </Grid>

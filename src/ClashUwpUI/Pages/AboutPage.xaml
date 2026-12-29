@@ -118,7 +118,7 @@
                                         <TextBlock Text="复制仓库地址" Style="{StaticResource ClashBodyTextStyle}"/>
                                     </StackPanel>
                                 </Button>
-                                <TextBlock x:Name="CopyHint" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="CopyHint" Style="{StaticResource ClashCaptionTextStyle}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
