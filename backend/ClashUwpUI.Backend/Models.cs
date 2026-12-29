@@ -57,6 +57,24 @@ public sealed class LogLine
     public string Message { get; set; } = "";
 }
 
+/// <summary>首页“IP 信息”卡片的数据（来自 ipwho.is，经 Mihomo 混合端口出站，不写入日志）。</summary>
+public sealed class IpInfoSnapshot
+{
+    public string Ip { get; set; } = "";
+    public string Country { get; set; } = "";
+    public string CountryCode { get; set; } = "";
+    public string Region { get; set; } = "";
+    public string City { get; set; } = "";
+    public string Isp { get; set; } = "";
+    public string Org { get; set; } = "";
+    public string Asn { get; set; } = "";
+    public string Timezone { get; set; } = "";
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public string Via { get; set; } = "";
+    public string Updated { get; set; } = "";
+}
+
 [JsonSerializable(typeof(AppSettings))]
 [JsonSerializable(typeof(ProfilesDocument))]
 [JsonSerializable(typeof(SystemProxyBackup))]

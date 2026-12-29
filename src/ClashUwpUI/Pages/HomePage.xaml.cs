@@ -67,5 +67,23 @@ namespace ClashUwpUI.Pages
                 }
             }
         }
+
+        private void IpRefresh_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.RequestIpRefresh();
+        }
+
+        private void IpEye_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.ToggleIpVisibility();
+        }
+
+        private void AutostartToggle_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (AutostartToggle.IsOn != ViewModel.AutostartEnabled)
+            {
+                ViewModel.RequestAutostart(AutostartToggle.IsOn);
+            }
+        }
     }
 }

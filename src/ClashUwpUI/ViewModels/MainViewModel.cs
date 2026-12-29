@@ -87,6 +87,28 @@ namespace ClashUwpUI.ViewModels
         private readonly List<double> _downloadHistory = new List<double>();
         private DateTime _lastTrafficSampleAt = DateTime.MinValue;
 
+        // 首页信息卡（IP 信息 / Clash 信息 / 系统信息）
+        private string _ipAddress = "";
+        private bool _ipRevealed;
+        private string _ipCountry = "—";
+        private string _ipCountryCode = "··";
+        private string _ipService = "—";
+        private string _ipOrg = "—";
+        private string _ipLocation = "—";
+        private string _ipAsn = "—";
+        private string _ipTimezone = "—";
+        private string _ipCoords = "";
+        private string _ipFooter = "等待获取 IP 信息…";
+        private string _ipRefresh = "自动刷新: —";
+        private string _coreDisplayVersion = "Mihomo";
+        private string _systemProxyAddress = "127.0.0.1:17890";
+        private string _clashMixedPort = "17890";
+        private string _uptimeText = "0:00:00";
+        private string _osInfoText = "—";
+        private string _runModeText = "—";
+        private bool _autostartEnabled;
+        private string _appVersionShort = "v1.4.0";
+
         public MainViewModel(IClashBackend backend = null)
         {
             _backend = backend ?? new ClashBackendBridge();
@@ -126,7 +148,39 @@ namespace ClashUwpUI.ViewModels
             : "—";
         public string NodeCountText { get => _nodeCountText; private set => SetField(ref _nodeCountText, value); }
         public bool IsBackendRunning { get => _isBackendRunning; private set => SetField(ref _isBackendRunning, value); }
-        public string AppVersionText => "ClashUwpUI 1.3.1 · Mihomo 内核模式";
+        public string AppVersionText => "ClashUwpUI 1.4.0 · Mihomo 内核模式";
+
+        // ------------------------- 首页信息卡 -------------------------
+        public string IpAddressText => string.IsNullOrEmpty(_ipAddress) ? "—" : (_ipRevealed ? _ipAddress : "••••••••••••");
+        public string IpEyeGlyph => _ipRevealed ? "\uED1A" : "\uE890";
+        public string IpEyeLabel => _ipRevealed ? "隐藏 IP" : "显示 IP";
+        public string IpCountryText { get => _ipCountry; private set => SetField(ref _ipCountry, value); }
+        public string IpCountryCodeText { get => _ipCountryCode; private set => SetField(ref _ipCountryCode, value); }
+        public string IpServiceText { get => _ipService; private set => SetField(ref _ipService, value); }
+        public string IpOrgText { get => _ipOrg; private set => SetField(ref _ipOrg, value); }
+        public string IpLocationText { get => _ipLocation; private set => SetField(ref _ipLocation, value); }
+        public string IpAsnText { get => _ipAsn; private set => SetField(ref _ipAsn, value); }
+        public string IpTimezoneText { get => _ipTimezone; private set => SetField(ref _ipTimezone, value); }
+        public string IpCoordsText { get => _ipCoords; private set => SetField(ref _ipCoords, value); }
+        public string IpFooterText { get => _ipFooter; private set => SetField(ref _ipFooter, value); }
+        public string IpRefreshText { get => _ipRefresh; private set => SetField(ref _ipRefresh, value); }
+        public string CoreDisplayVersionText { get => _coreDisplayVersion; private set => SetField(ref _coreDisplayVersion, value); }
+        public string SystemProxyAddressText { get => _systemProxyAddress; private set => SetField(ref _systemProxyAddress, value); }
+        public string ClashMixedPortText { get => _clashMixedPort; private set => SetField(ref _clashMixedPort, value); }
+        public string UptimeText { get => _uptimeText; private set => SetField(ref _uptimeText, value); }
+        public string OsInfoText { get => _osInfoText; private set => SetField(ref _osInfoText, value); }
+        public string RunModeText { get => _runModeText; private set => SetField(ref _runModeText, value); }
+        public string AppVersionShortText { get => _appVersionShort; private set => SetField(ref _appVersionShort, value); }
+        public bool AutostartEnabled
+        {
+            get => _autostartEnabled;
+            private set
+            {
+                if (_autostartEnabled == value) return;
+                _autostartEnabled = value;
+                OnPropertyChanged();
+            }
+        }
 
         public Visibility NodesEmptyVisibility => Nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ProfilesEmptyVisibility => Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -428,6 +482,7 @@ namespace ClashUwpUI.ViewModels
                 ApplyConnections(state);
                 ApplySettingsFields(state);
                 ApplyLogs(state);
+                ApplyInfoCards(state);
             }
             finally
             {
@@ -709,11 +764,113 @@ namespace ClashUwpUI.ViewModels
             RebuildLogText();
         }
 
+        private void ApplyInfoCards(BackendState state)
+        {
+            // ---- IP 信息（默认打码，点眼睛才显示；只展示经内核出站的查询结果）----
+            var ip = state.Ip;
+            var ipState = ip.State ?? "idle";
+            bool hasData = !string.IsNullOrEmpty(ip.Ip);
+            if (hasData)
+            {
+                if (_ipAddress != ip.Ip)
+                {
+                    _ipAddress = ip.Ip;
+                    OnPropertyChanged(nameof(IpAddressText));
+                }
+                IpCountryText = string.IsNullOrEmpty(ip.Country) ? "—" : ip.Country;
+                IpCountryCodeText = string.IsNullOrEmpty(ip.CountryCode) ? "··" : ip.CountryCode.ToUpperInvariant();
+                IpServiceText = string.IsNullOrEmpty(ip.Isp) ? "—" : ip.Isp;
+                IpOrgText = string.IsNullOrEmpty(ip.Org) ? "—" : ip.Org;
+                var location = string.Join(", ", new[] { ip.City, ip.Region }.Where(s => !string.IsNullOrEmpty(s)));
+                IpLocationText = location.Length == 0 ? (string.IsNullOrEmpty(ip.Country) ? "—" : ip.Country) : location;
+                IpAsnText = string.IsNullOrEmpty(ip.Asn) ? "—" : ip.Asn;
+                IpTimezoneText = string.IsNullOrEmpty(ip.Timezone) ? "—" : ip.Timezone;
+                IpCoordsText = string.IsNullOrEmpty(ip.CountryCode)
+                    ? ""
+                    : ip.CountryCode.ToUpperInvariant() + ", "
+                        + ip.Longitude.ToString("0.00", CultureInfo.InvariantCulture) + ", "
+                        + ip.Latitude.ToString("0.00", CultureInfo.InvariantCulture);
+                var via = ip.Via == "mihomo" ? "经 Mihomo 出站" : ip.Via == "direct" ? "本机直连获取" : "";
+                IpFooterText = (string.IsNullOrEmpty(ip.Updated) ? "" : ip.Updated + " 更新") + (via.Length > 0 ? " · " + via : "");
+            }
+            else
+            {
+                if (_ipAddress.Length > 0)
+                {
+                    _ipAddress = "";
+                    OnPropertyChanged(nameof(IpAddressText));
+                }
+                IpFooterText = ipState == "loading"
+                    ? "正在获取 IP 信息…"
+                    : (ipState == "error" && !string.IsNullOrEmpty(ip.Error) ? ip.Error : "等待获取 IP 信息…");
+            }
+
+            if (ipState == "error" && !string.IsNullOrEmpty(ip.Error))
+            {
+                IpFooterText = ip.Error;
+            }
+
+            IpRefreshText = state.Status == "running"
+                ? "自动刷新: " + Math.Max(0, ip.AutoRefreshIn) + "s"
+                : "自动刷新: —";
+
+            // ---- Clash 信息 ----
+            CoreDisplayVersionText = FormatCoreDisplayVersion(state.CoreVersion);
+            SystemProxyAddressText = "127.0.0.1:" + state.MixedPort.ToString(CultureInfo.InvariantCulture);
+            ClashMixedPortText = state.MixedPort.ToString(CultureInfo.InvariantCulture);
+            var up = Math.Max(0, state.UptimeSeconds);
+            UptimeText = (up / 3600).ToString(CultureInfo.InvariantCulture) + ":"
+                + ((up % 3600) / 60).ToString("00", CultureInfo.InvariantCulture) + ":"
+                + (up % 60).ToString("00", CultureInfo.InvariantCulture);
+
+            // ---- 系统信息 ----
+            var sys = state.System;
+            var osName = string.IsNullOrEmpty(sys.OsName) ? "Windows" : sys.OsName;
+            OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
+            RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
+            AutostartEnabled = sys.Autostart;
+            AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.4.0" : "v" + sys.AppVersion;
+        }
+
+        private static string FormatCoreDisplayVersion(string raw)
+        {
+            var version = (raw ?? "").Trim();
+            if (version.Length == 0) return "—";
+            if (version.StartsWith("Mihomo ", StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = version.Substring("Mihomo ".Length).Trim();
+                return rest.Length == 0 ? "Mihomo" : rest + " Mihomo";
+            }
+            return version;
+        }
+
         // ------------------------- 用户命令 -------------------------
 
         public async void RequestRefresh()
         {
             await SendCommandAsync(CreateCommand("refresh"));
+        }
+
+        public async void RequestIpRefresh()
+        {
+            await SendCommandAsync(CreateCommand("refresh_ip"));
+        }
+
+        public void ToggleIpVisibility()
+        {
+            _ipRevealed = !_ipRevealed;
+            OnPropertyChanged(nameof(IpAddressText));
+            OnPropertyChanged(nameof(IpEyeGlyph));
+            OnPropertyChanged(nameof(IpEyeLabel));
+        }
+
+        public async void RequestAutostart(bool enabled)
+        {
+            if (_applyingState || enabled == _autostartEnabled) return;
+            AutostartEnabled = enabled;
+            var cmd = CreateCommand("set_autostart");
+            cmd.Add("enabled", JsonValue.CreateBooleanValue(enabled));
+            await SendCommandAsync(cmd);
         }
 
         public async void RequestSystemProxy(bool enabled)

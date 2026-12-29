@@ -20,6 +20,9 @@ namespace ClashUwpUI.Services
         public bool TunEnabled { get; set; }
         public string TunStack { get; set; } = "gvisor";
 
+        public BackendIpInfo Ip { get; } = new BackendIpInfo();
+        public BackendSystemInfo System { get; } = new BackendSystemInfo();
+
         public int MixedPort { get; set; } = 17890;
         public int ControllerPort { get; set; } = 19090;
         public bool AllowLan { get; set; }
@@ -90,6 +93,38 @@ namespace ClashUwpUI.Services
                     result.SystemProxyBypass = Str(settings, "system_proxy_bypass", "");
                     result.TunEnabled = Bool(settings, "tun_enabled", false);
                     result.TunStack = Str(settings, "tun_stack", "gvisor");
+                }
+
+                var ip = Obj(root, "ip_info");
+                if (ip != null)
+                {
+                    result.Ip.State = Str(ip, "state", "idle");
+                    result.Ip.Ip = Str(ip, "ip", "");
+                    result.Ip.Country = Str(ip, "country", "");
+                    result.Ip.CountryCode = Str(ip, "country_code", "");
+                    result.Ip.Region = Str(ip, "region", "");
+                    result.Ip.City = Str(ip, "city", "");
+                    result.Ip.Isp = Str(ip, "isp", "");
+                    result.Ip.Org = Str(ip, "org", "");
+                    result.Ip.Asn = Str(ip, "asn", "");
+                    result.Ip.Timezone = Str(ip, "timezone", "");
+                    result.Ip.Latitude = Num(ip, "latitude", 0);
+                    result.Ip.Longitude = Num(ip, "longitude", 0);
+                    result.Ip.Via = Str(ip, "via", "");
+                    result.Ip.Updated = Str(ip, "updated", "");
+                    result.Ip.AutoRefreshIn = Int(ip, "auto_refresh_in", 0);
+                    result.Ip.Error = Str(ip, "error", "");
+                }
+
+                var sys = Obj(root, "system_info");
+                if (sys != null)
+                {
+                    result.System.OsName = Str(sys, "os_name", "");
+                    result.System.OsBuild = Str(sys, "os_build", "");
+                    result.System.OsArch = Str(sys, "os_arch", "");
+                    result.System.Autostart = Bool(sys, "autostart", false);
+                    result.System.Elevated = Bool(sys, "elevated", false);
+                    result.System.AppVersion = Str(sys, "app_version", "");
                 }
 
                 foreach (var item in Arr(root, "profiles"))
@@ -258,6 +293,20 @@ namespace ClashUwpUI.Services
             }
         }
 
+        private static double Num(JsonObject obj, string key, double fallback)
+        {
+            if (obj == null) return fallback;
+            try
+            {
+                var value = obj.GetNamedValue(key);
+                return value.ValueType == JsonValueType.Number ? value.GetNumber() : fallback;
+            }
+            catch
+            {
+                return fallback;
+            }
+        }
+
         private static long Long(JsonObject obj, string key, long fallback)
         {
             if (obj == null) return fallback;
@@ -322,5 +371,35 @@ namespace ClashUwpUI.Services
         public string Time { get; set; }
         public string Level { get; set; }
         public string Message { get; set; }
+    }
+
+    public sealed class BackendIpInfo
+    {
+        public string State { get; set; } = "idle";
+        public string Ip { get; set; } = "";
+        public string Country { get; set; } = "";
+        public string CountryCode { get; set; } = "";
+        public string Region { get; set; } = "";
+        public string City { get; set; } = "";
+        public string Isp { get; set; } = "";
+        public string Org { get; set; } = "";
+        public string Asn { get; set; } = "";
+        public string Timezone { get; set; } = "";
+        public double Latitude { get; set; }
+        public double Longitude { get; set; }
+        public string Via { get; set; } = "";
+        public string Updated { get; set; } = "";
+        public int AutoRefreshIn { get; set; }
+        public string Error { get; set; } = "";
+    }
+
+    public sealed class BackendSystemInfo
+    {
+        public string OsName { get; set; } = "";
+        public string OsBuild { get; set; } = "";
+        public string OsArch { get; set; } = "";
+        public bool Autostart { get; set; }
+        public bool Elevated { get; set; }
+        public string AppVersion { get; set; } = "";
     }
 }

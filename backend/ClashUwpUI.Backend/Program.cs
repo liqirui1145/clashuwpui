@@ -9,6 +9,8 @@ using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace ClashUwpUI.Backend;
 
@@ -90,6 +92,11 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
+    private const string AppVersion = "1.4.0";
+    private const int IpRefreshSeconds = 300;
+    private const string IpInfoEndpoint = "https://ipwho.is/";
+    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string AutostartValueName = "ClashUwpUI";
 
     private readonly string _stateDir;
     private readonly string _workDir;
@@ -152,6 +159,18 @@ internal sealed class BackendHost
     private DateTime _lastRulesUtc = DateTime.MinValue;
     private DateTime _lastConnectionsUtc = DateTime.MinValue;
 
+    // 首页信息卡：IP 信息（经 Mihomo 混合端口出站查询）、系统信息与开机自启。
+    private readonly object _ipLock = new();
+    private bool _ipFetching;
+    private DateTime _ipNextFetchUtc = DateTime.MinValue;
+    private string _ipState = "idle";
+    private string _ipError = "";
+    private IpInfoSnapshot _ipInfo = new();
+    private bool _autostart;
+    private string _osName = "Windows";
+    private string _osBuild = "";
+    private string _osArch = "x64";
+
     public BackendHost(string[] args)
     {
         _stateDir = ParseStateDir(args);
@@ -190,6 +209,7 @@ internal sealed class BackendHost
         _downloadHttp.DefaultRequestHeaders.UserAgent.ParseAdd("clash.meta/mihomo ClashUwpUI/1.0");
 
         _sysProxy = new SystemProxyManager(_sysBackupPath, Log);
+        InitializeInfoCard();
     }
 
     private static string ParseStateDir(string[] args)
@@ -368,6 +388,7 @@ internal sealed class BackendHost
                 await TickCoreAsync();
                 await RefreshControllerAsync();
                 WriteState();
+                MaybeStartIpRefresh();
 
                 // 空闲时低位回收工作集：让托盘后台与 mihomo 的常驻内存尽量低。
                 if (DateTime.UtcNow - _lastWorkingSetTrimUtc > TimeSpan.FromSeconds(15))
@@ -1453,6 +1474,17 @@ internal sealed class BackendHost
             case "refresh":
                 break;
 
+            case "refresh_ip":
+                lock (_ipLock)
+                {
+                    if (!_ipFetching) _ipNextFetchUtc = DateTime.MinValue;
+                }
+                break;
+
+            case "set_autostart":
+                HandleSetAutostart(GetBool(root, "enabled", false));
+                break;
+
             case "clear_logs":
                 lock (_logsLock)
                 {
@@ -1984,6 +2016,295 @@ internal sealed class BackendHost
     // 状态快照
     // ---------------------------------------------------------------------
 
+    private void InitializeInfoCard()
+    {
+        try
+        {
+            using var cv = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+            var product = cv?.GetValue("ProductName") as string;
+            if (!string.IsNullOrWhiteSpace(product))
+            {
+                _osName = product!;
+            }
+
+            var build = cv?.GetValue("CurrentBuild") as string ?? "";
+            var ubr = cv?.GetValue("UBR") is int u ? u : 0;
+            _osBuild = build.Length > 0 && ubr > 0 ? build + "." + ubr : build;
+            _osArch = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant();
+        }
+        catch
+        {
+        }
+
+        _autostart = ReadAutostart();
+    }
+
+    private string AutostartCommand()
+    {
+        var family = GetPackageFamilyName();
+        return string.IsNullOrEmpty(family) ? "" : "explorer.exe shell:AppsFolder\\" + family + "!App";
+    }
+
+    private bool ReadAutostart()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath);
+            var value = key?.GetValue(AutostartValueName) as string;
+            return !string.IsNullOrWhiteSpace(value)
+                && value.IndexOf("AppsFolder\\ClashUwpUI", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void HandleSetAutostart(bool enabled)
+    {
+        try
+        {
+            var command = AutostartCommand();
+            if (enabled && string.IsNullOrEmpty(command))
+            {
+                Log("warning", "无法推导包 FamilyName，开机自启未启用。");
+                return;
+            }
+
+            using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath);
+            if (key == null)
+            {
+                Log("error", "设置开机自启失败：无法打开当前用户 Run 注册表项。");
+                return;
+            }
+
+            if (enabled)
+            {
+                key.SetValue(AutostartValueName, command, RegistryValueKind.String);
+            }
+            else
+            {
+                key.DeleteValue(AutostartValueName, throwOnMissingValue: false);
+            }
+
+            _autostart = ReadAutostart();
+            Log("info", _autostart ? "开机自启已启用（登录后自动打开 ClashUwpUI）。" : "开机自启已关闭。");
+        }
+        catch (Exception ex)
+        {
+            _autostart = ReadAutostart();
+            Log("error", "设置开机自启失败：" + ex.Message);
+        }
+    }
+
+    private void MaybeStartIpRefresh()
+    {
+        if (_core == null || _core.HasExited || _status != "running")
+        {
+            return;
+        }
+
+        lock (_ipLock)
+        {
+            if (_ipFetching || DateTime.UtcNow < _ipNextFetchUtc)
+            {
+                return;
+            }
+
+            _ipFetching = true;
+            if (_ipState != "ok")
+            {
+                _ipState = "loading";
+            }
+        }
+
+        _ = Task.Run(FetchIpInfoAsync);
+    }
+
+    private async Task FetchIpInfoAsync()
+    {
+        try
+        {
+            var text = await TryFetchIpInfoTextAsync(useProxy: true);
+            if (text != null && TryParseIpInfo(text, out var info))
+            {
+                info.Via = "mihomo";
+                CommitIpInfo(info);
+                return;
+            }
+
+            text = await TryFetchIpInfoTextAsync(useProxy: false);
+            if (text != null && TryParseIpInfo(text, out info))
+            {
+                info.Via = "direct";
+                CommitIpInfo(info);
+                return;
+            }
+
+            CommitIpFailure("IP 信息获取失败，稍后自动重试");
+        }
+        finally
+        {
+            lock (_ipLock)
+            {
+                _ipFetching = false;
+            }
+        }
+    }
+
+    private async Task<string?> TryFetchIpInfoTextAsync(bool useProxy)
+    {
+        try
+        {
+            using var handler = new HttpClientHandler { AllowAutoRedirect = true, UseProxy = useProxy };
+            if (useProxy)
+            {
+                handler.Proxy = new WebProxy("http://127.0.0.1:" + _settings.MixedPort, false);
+            }
+
+            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(8) };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("ClashUwpUI/" + AppVersion);
+            using var request = new HttpRequestMessage(HttpMethod.Get, IpInfoEndpoint);
+            request.Headers.Accept.ParseAdd("application/json");
+            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseContentRead);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            return await response.Content.ReadAsStringAsync();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool TryParseIpInfo(string text, out IpInfoSnapshot info)
+    {
+        info = new IpInfoSnapshot();
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            if (root.TryGetProperty("success", out var ok) && ok.ValueKind == JsonValueKind.False)
+            {
+                return false;
+            }
+
+            var ip = GetString(root, "ip", "");
+            if (ip.Length == 0)
+            {
+                return false;
+            }
+
+            info.Ip = ip;
+            info.Country = GetString(root, "country", "");
+            info.CountryCode = GetString(root, "country_code", "");
+            info.Region = GetString(root, "region", "");
+            info.City = GetString(root, "city", "");
+            info.Timezone = root.TryGetProperty("timezone", out var tz) ? GetString(tz, "id", "") : "";
+            info.Latitude = GetDouble(root, "latitude", 0);
+            info.Longitude = GetDouble(root, "longitude", 0);
+            if (root.TryGetProperty("connection", out var conn) && conn.ValueKind == JsonValueKind.Object)
+            {
+                info.Isp = GetString(conn, "isp", "");
+                info.Org = GetString(conn, "org", "");
+                var asn = GetString(conn, "asn", "");
+                if (asn.Length > 0)
+                {
+                    info.Asn = asn.StartsWith("AS", StringComparison.OrdinalIgnoreCase)
+                        ? asn.ToUpperInvariant()
+                        : "AS" + asn;
+                }
+
+                if (info.Isp.Length == 0)
+                {
+                    info.Isp = info.Org;
+                }
+            }
+
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void CommitIpInfo(IpInfoSnapshot info)
+    {
+        info.Updated = DateTime.Now.ToString("HH:mm:ss");
+        lock (_ipLock)
+        {
+            _ipInfo = info;
+            _ipState = "ok";
+            _ipError = "";
+            _ipNextFetchUtc = DateTime.UtcNow.AddSeconds(IpRefreshSeconds);
+        }
+
+        // 只记录获取状态与出站方式，不把真实 IP 写入日志。
+        Log("info", info.Via == "mihomo"
+            ? "IP 信息已刷新（经 Mihomo 混合端口出站查询 ipwho.is）。"
+            : "IP 信息已刷新（混合端口不可用，改由本机直连查询 ipwho.is）。");
+    }
+
+    private void CommitIpFailure(string message)
+    {
+        lock (_ipLock)
+        {
+            _ipState = "error";
+            _ipError = message;
+            _ipNextFetchUtc = DateTime.UtcNow.AddSeconds(60);
+        }
+    }
+
+    private object BuildIpInfoSnapshot()
+    {
+        lock (_ipLock)
+        {
+            var info = _ipInfo;
+            var remaining = (int)Math.Max(0, Math.Ceiling((_ipNextFetchUtc - DateTime.UtcNow).TotalSeconds));
+            return new
+            {
+                state = _ipState,
+                ip = info.Ip,
+                country = info.Country,
+                country_code = info.CountryCode,
+                region = info.Region,
+                city = info.City,
+                isp = info.Isp,
+                org = info.Org,
+                asn = info.Asn,
+                timezone = info.Timezone,
+                latitude = info.Latitude,
+                longitude = info.Longitude,
+                via = info.Via,
+                updated = info.Updated,
+                auto_refresh_in = remaining,
+                error = _ipError
+            };
+        }
+    }
+
+    private object BuildSystemInfoSnapshot()
+    {
+        return new
+        {
+            os_name = _osName,
+            os_build = _osBuild,
+            os_arch = _osArch,
+            autostart = _autostart,
+            elevated = _isElevated,
+            app_version = AppVersion
+        };
+    }
+
     private void WriteState()
     {
         try
@@ -2066,6 +2387,8 @@ internal sealed class BackendHost
                 download_speed = _downloadSpeed,
                 // 优先使用 mihomo 进程实际工作集；控制器偶尔不返回 memory 字段时也能显示。
                 memory_usage = _core != null && !_core.HasExited ? _core.WorkingSet64 : _memoryUsage,
+                ip_info = BuildIpInfoSnapshot(),
+                system_info = BuildSystemInfoSnapshot(),
                 logs = logSnapshot
             };
 
@@ -2172,6 +2495,17 @@ internal sealed class BackendHost
         {
             if (el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out var value)) return value;
             if (el.ValueKind == JsonValueKind.String && int.TryParse(el.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)) return parsed;
+        }
+
+        return fallback;
+    }
+
+    private static double GetDouble(JsonElement obj, string name, double fallback)
+    {
+        if (obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var el))
+        {
+            if (el.ValueKind == JsonValueKind.Number && el.TryGetDouble(out var value)) return value;
+            if (el.ValueKind == JsonValueKind.String && double.TryParse(el.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)) return parsed;
         }
 
         return fallback;
