@@ -22,6 +22,7 @@ namespace ClashUwpUI.Services
 
         public BackendIpInfo Ip { get; } = new BackendIpInfo();
         public BackendSystemInfo System { get; } = new BackendSystemInfo();
+        public BackendHealth Health { get; } = new BackendHealth();
 
         public int MixedPort { get; set; } = 17890;
         public int ControllerPort { get; set; } = 19090;
@@ -125,6 +126,28 @@ namespace ClashUwpUI.Services
                     result.System.Autostart = Bool(sys, "autostart", false);
                     result.System.Elevated = Bool(sys, "elevated", false);
                     result.System.AppVersion = Str(sys, "app_version", "");
+                }
+
+                var health = Obj(root, "health");
+                if (health != null)
+                {
+                    result.Health.State = Str(health, "state", "idle");
+                    result.Health.Score = Int(health, "score", 0);
+                    result.Health.CheckedAt = Str(health, "checked_at", "");
+                    result.Health.Checking = Bool(health, "checking", false);
+                    foreach (var item in Arr(health, "items"))
+                    {
+                        if (!(item.ValueType == JsonValueType.Object)) continue;
+                        var o = item.GetObject();
+                        result.Health.Items.Add(new BackendHealthItem
+                        {
+                            Id = Str(o, "id", ""),
+                            Label = Str(o, "label", ""),
+                            Ok = Bool(o, "ok", false),
+                            Detail = Str(o, "detail", ""),
+                            Fix = Str(o, "fix", "")
+                        });
+                    }
                 }
 
                 foreach (var item in Arr(root, "profiles"))
@@ -401,5 +424,23 @@ namespace ClashUwpUI.Services
         public bool Autostart { get; set; }
         public bool Elevated { get; set; }
         public string AppVersion { get; set; } = "";
+    }
+
+    public sealed class BackendHealth
+    {
+        public string State { get; set; } = "idle";
+        public int Score { get; set; }
+        public string CheckedAt { get; set; } = "";
+        public bool Checking { get; set; }
+        public List<BackendHealthItem> Items { get; } = new List<BackendHealthItem>();
+    }
+
+    public sealed class BackendHealthItem
+    {
+        public string Id { get; set; } = "";
+        public string Label { get; set; } = "";
+        public bool Ok { get; set; }
+        public string Detail { get; set; } = "";
+        public string Fix { get; set; } = "";
     }
 }

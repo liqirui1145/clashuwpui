@@ -85,5 +85,15 @@ namespace ClashUwpUI.Pages
                 ViewModel.RequestAutostart(AutostartToggle.IsOn);
             }
         }
+
+        private void HealthCheck_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.RequestHealthCheck();
+        }
+
+        private void HealthRepair_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.RequestHealthRepair();
+        }
     }
 }

@@ -73,6 +73,16 @@ internal sealed class ConnectionState
     public string Chain { get; set; } = "";
 }
 
+internal sealed class HealthItemState
+{
+    public string Id { get; set; } = "";
+    public string Label { get; set; } = "";
+    public bool Ok { get; set; }
+    public string Detail { get; set; } = "";
+    public string Fix { get; set; } = "";
+    public int Weight { get; set; }
+}
+
 internal sealed class BackendHost
 {
     public static readonly JsonSerializerOptions JsonOptions = new()
@@ -92,9 +102,11 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.4.0";
+    private const string AppVersion = "1.5.0";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
+    private const int HealthRefreshSeconds = 45;
+    private const string HealthProbeFallbackUrl = "https://ipwho.is/";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AutostartValueName = "ClashUwpUI";
 
@@ -170,6 +182,16 @@ internal sealed class BackendHost
     private string _osName = "Windows";
     private string _osBuild = "";
     private string _osArch = "x64";
+
+    // 首页“网络体检”：真实探测内核、控制器、混合端口、出站连通、接管状态与规则，支持一键修复。
+    private readonly object _healthLock = new();
+    private bool _healthChecking;
+    private DateTime _nextHealthUtc = DateTime.MinValue;
+    private string _healthState = "idle";
+    private int _healthScore;
+    private string _healthCheckedAt = "";
+    private List<HealthItemState> _healthItems = new();
+    private bool _repairApplySystemProxy;
 
     public BackendHost(string[] args)
     {
@@ -389,6 +411,7 @@ internal sealed class BackendHost
                 await RefreshControllerAsync();
                 WriteState();
                 MaybeStartIpRefresh();
+                MaybeStartHealthCheck();
 
                 // 空闲时低位回收工作集：让托盘后台与 mihomo 的常驻内存尽量低。
                 if (DateTime.UtcNow - _lastWorkingSetTrimUtc > TimeSpan.FromSeconds(15))
@@ -1009,6 +1032,15 @@ internal sealed class BackendHost
                 }
             }
 
+            if (_repairApplySystemProxy)
+            {
+                _repairApplySystemProxy = false;
+                if (!_settings.SystemProxyEnabled)
+                {
+                    HandleSetSystemProxy(true);
+                }
+            }
+
             return true;
         }
         catch (Exception ex)
@@ -1479,6 +1511,17 @@ internal sealed class BackendHost
                 {
                     if (!_ipFetching) _ipNextFetchUtc = DateTime.MinValue;
                 }
+                break;
+
+            case "health_check":
+                lock (_healthLock)
+                {
+                    if (!_healthChecking) _nextHealthUtc = DateTime.MinValue;
+                }
+                break;
+
+            case "repair_health":
+                HandleRepairHealth();
                 break;
 
             case "set_autostart":
@@ -2305,6 +2348,307 @@ internal sealed class BackendHost
         };
     }
 
+    private void MaybeStartHealthCheck()
+    {
+        if (_core == null || _core.HasExited || _status != "running")
+        {
+            return;
+        }
+
+        lock (_healthLock)
+        {
+            if (_healthChecking || DateTime.UtcNow < _nextHealthUtc)
+            {
+                return;
+            }
+
+            _healthChecking = true;
+            if (_healthState == "idle" || _healthState == "error")
+            {
+                _healthState = "checking";
+            }
+        }
+
+        _ = Task.Run(CheckHealthAsync);
+    }
+
+    private async Task CheckHealthAsync()
+    {
+        try
+        {
+            var items = new List<HealthItemState>();
+            bool coreOk = _core != null && !_core.HasExited && _status == "running";
+            items.Add(new HealthItemState
+            {
+                Id = "core",
+                Label = "内核运行",
+                Weight = 20,
+                Ok = coreOk,
+                Detail = coreOk ? (string.IsNullOrEmpty(_coreVersion) ? "Mihomo 运行中" : _coreVersion) : "内核未运行",
+                Fix = coreOk ? "" : "restart_core"
+            });
+
+            bool controllerOk = false;
+            if (coreOk)
+            {
+                try
+                {
+                    using var version = await GetControllerJsonAsync("/version", TimeSpan.FromSeconds(2));
+                    controllerOk = true;
+                }
+                catch
+                {
+                }
+            }
+            items.Add(new HealthItemState
+            {
+                Id = "controller",
+                Label = "控制器",
+                Weight = 15,
+                Ok = controllerOk,
+                Detail = controllerOk ? "127.0.0.1:" + _settings.ControllerPort : "控制器不可达",
+                Fix = controllerOk ? "" : "restart_core"
+            });
+
+            bool mixedOk = false;
+            if (coreOk)
+            {
+                try
+                {
+                    using var tcp = new TcpClient();
+                    var connect = tcp.ConnectAsync("127.0.0.1", _settings.MixedPort);
+                    var finished = await Task.WhenAny(connect, Task.Delay(900));
+                    mixedOk = finished == connect && connect.IsCompletedSuccessfully && tcp.Connected;
+                }
+                catch
+                {
+                }
+            }
+            items.Add(new HealthItemState
+            {
+                Id = "mixed",
+                Label = "混合端口",
+                Weight = 15,
+                Ok = mixedOk,
+                Detail = mixedOk ? _settings.MixedPort + " 端口监听中" : "端口未监听",
+                Fix = mixedOk ? "" : "restart_core"
+            });
+
+            bool egressOk = false;
+            long egressMs = 0;
+            string egressHost = "";
+            if (coreOk && mixedOk)
+            {
+                (egressOk, egressMs, egressHost) = await ProbeEgressAsync();
+            }
+            items.Add(new HealthItemState
+            {
+                Id = "egress",
+                Label = "出站连通",
+                Weight = 25,
+                Ok = egressOk,
+                Detail = egressOk ? egressHost + " · " + egressMs + " ms" : "经代理访问测试地址失败",
+                Fix = egressOk ? "" : "restart_core"
+            });
+
+            var (takeoverOk, takeoverDetail, takeoverFix) = EvaluateTakeover();
+            items.Add(new HealthItemState
+            {
+                Id = "takeover",
+                Label = "流量接管",
+                Weight = 15,
+                Ok = takeoverOk,
+                Detail = takeoverDetail,
+                Fix = takeoverFix
+            });
+
+            bool rulesOk = _ruleCount > 0;
+            items.Add(new HealthItemState
+            {
+                Id = "rules",
+                Label = "分流规则",
+                Weight = 10,
+                Ok = rulesOk,
+                Detail = rulesOk ? _ruleCount + " 条规则 · " + DisplayMode(_settings.Mode) : "未加载订阅规则",
+                Fix = ""
+            });
+
+            int score = 0;
+            foreach (var item in items)
+            {
+                if (item.Ok) score += item.Weight;
+            }
+
+            lock (_healthLock)
+            {
+                _healthItems = items;
+                _healthScore = Math.Max(0, Math.Min(100, score));
+                _healthCheckedAt = DateTime.Now.ToString("HH:mm:ss");
+                _healthState = "ok";
+                _nextHealthUtc = DateTime.UtcNow.AddSeconds(HealthRefreshSeconds);
+            }
+        }
+        catch
+        {
+            lock (_healthLock)
+            {
+                _healthState = _healthItems.Count > 0 ? "ok" : "error";
+                _nextHealthUtc = DateTime.UtcNow.AddSeconds(15);
+            }
+        }
+        finally
+        {
+            lock (_healthLock)
+            {
+                _healthChecking = false;
+            }
+        }
+    }
+
+    private async Task<(bool ok, long ms, string host)> ProbeEgressAsync()
+    {
+        var sw = Stopwatch.StartNew();
+        var urls = new[] { _settings.TestUrl, HealthProbeFallbackUrl };
+        foreach (var raw in urls)
+        {
+            if (!Uri.TryCreate(raw, UriKind.Absolute, out var uri))
+            {
+                continue;
+            }
+
+            try
+            {
+                using var handler = new HttpClientHandler { AllowAutoRedirect = true, UseProxy = true };
+                handler.Proxy = new WebProxy("http://127.0.0.1:" + _settings.MixedPort, false);
+                using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(6) };
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+                using var response = await client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+                var code = (int)response.StatusCode;
+                if (code >= 200 && code < 400)
+                {
+                    sw.Stop();
+                    return (true, sw.ElapsedMilliseconds, uri.Host);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        sw.Stop();
+        return (false, sw.ElapsedMilliseconds, "");
+    }
+
+    private (bool ok, string detail, string fix) EvaluateTakeover()
+    {
+        bool tunOn = _settings.TunEnabled && _runningTun;
+        bool sysOn = _settings.SystemProxyEnabled;
+        bool registryOk = false;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Internet Settings");
+            int enable = key?.GetValue("ProxyEnable") is int e ? e : 0;
+            string server = key?.GetValue("ProxyServer") as string ?? "";
+            registryOk = enable == 1
+                && server.IndexOf("127.0.0.1:" + _settings.MixedPort, StringComparison.Ordinal) >= 0;
+        }
+        catch
+        {
+        }
+
+        if (tunOn)
+        {
+            return (true, "TUN 已接管（" + _settings.TunStack + "）", "");
+        }
+
+        if (sysOn && registryOk)
+        {
+            return (true, "系统代理已开启 · WinINET 一致", "");
+        }
+
+        if (sysOn && !registryOk)
+        {
+            return (false, "系统代理登记为开启，但 WinINET 未生效", "apply_system_proxy");
+        }
+
+        if (!sysOn && registryOk)
+        {
+            return (true, "系统代理已指向本机混合端口", "");
+        }
+
+        return (false, "系统代理与 TUN 均未开启", "enable_system_proxy");
+    }
+
+    private void HandleRepairHealth()
+    {
+        bool restart = false;
+        bool applySys = false;
+        bool enableSys = false;
+        lock (_healthLock)
+        {
+            foreach (var item in _healthItems)
+            {
+                if (item.Ok) continue;
+                if (item.Fix == "restart_core") restart = true;
+                else if (item.Fix == "apply_system_proxy") applySys = true;
+                else if (item.Fix == "enable_system_proxy") enableSys = true;
+            }
+        }
+
+        bool coreRunning = _core != null && !_core.HasExited && _status == "running";
+        if (restart)
+        {
+            if ((applySys || enableSys) && !coreRunning)
+            {
+                // 内核重启就绪后再补写系统代理。
+                _repairApplySystemProxy = true;
+            }
+            else if (applySys || enableSys)
+            {
+                HandleSetSystemProxy(true);
+            }
+
+            RequestRestart("网络体检一键修复。");
+        }
+        else if (applySys || enableSys)
+        {
+            HandleSetSystemProxy(true);
+        }
+        else
+        {
+            Log("info", "网络体检没有可自动修复的项目。");
+            return;
+        }
+
+        lock (_healthLock)
+        {
+            _nextHealthUtc = DateTime.MinValue;
+            if (!_healthChecking) _healthState = "checking";
+        }
+    }
+
+    private object BuildHealthSnapshot()
+    {
+        lock (_healthLock)
+        {
+            return new
+            {
+                state = _healthState,
+                score = _healthScore,
+                checked_at = _healthCheckedAt,
+                checking = _healthChecking,
+                items = _healthItems.Select(i => new
+                {
+                    id = i.Id,
+                    label = i.Label,
+                    ok = i.Ok,
+                    detail = i.Detail,
+                    fix = i.Fix
+                }).ToArray()
+            };
+        }
+    }
+
     private void WriteState()
     {
         try
@@ -2389,6 +2733,7 @@ internal sealed class BackendHost
                 memory_usage = _core != null && !_core.HasExited ? _core.WorkingSet64 : _memoryUsage,
                 ip_info = BuildIpInfoSnapshot(),
                 system_info = BuildSystemInfoSnapshot(),
+                health = BuildHealthSnapshot(),
                 logs = logSnapshot
             };
 

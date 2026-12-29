@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using ClashUwpUI.Services;
 using Windows.Data.Json;
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Media;
 
 namespace ClashUwpUI.ViewModels
 {
@@ -107,7 +108,22 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.4.0";
+        private string _appVersionShort = "v1.5.0";
+
+        // 首页“网络体检”
+        private readonly ObservableCollection<HealthItemViewModel> _healthItems = new ObservableCollection<HealthItemViewModel>();
+        private string _healthItemsSignature = "";
+        private int _healthScore;
+        private string _healthScoreText = "—";
+        private string _healthVerdictText = "等待体检";
+        private string _healthCheckedText = "尚未体检";
+        private bool _canRepairHealth;
+        private string _healthHintText = "正在检测内核、端口、出站、接管与规则";
+        private static readonly SolidColorBrush HealthGoodBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xD0, 0x8A));
+        private static readonly SolidColorBrush HealthWarnBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xE8, 0xA3, 0x3D));
+        private static readonly SolidColorBrush HealthBadBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x5D, 0x5D));
+        private static readonly SolidColorBrush HealthPassBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x4C, 0xD0, 0x8A));
+        private static readonly SolidColorBrush HealthFailBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0xFF, 0x5D, 0x5D));
 
         public MainViewModel(IClashBackend backend = null)
         {
@@ -148,7 +164,7 @@ namespace ClashUwpUI.ViewModels
             : "—";
         public string NodeCountText { get => _nodeCountText; private set => SetField(ref _nodeCountText, value); }
         public bool IsBackendRunning { get => _isBackendRunning; private set => SetField(ref _isBackendRunning, value); }
-        public string AppVersionText => "ClashUwpUI 1.4.0 · Mihomo 内核模式";
+        public string AppVersionText => "ClashUwpUI 1.5.0 · Mihomo 内核模式";
 
         // ------------------------- 首页信息卡 -------------------------
         public string IpAddressText => string.IsNullOrEmpty(_ipAddress) ? "—" : (_ipRevealed ? _ipAddress : "••••••••••••");
@@ -181,6 +197,15 @@ namespace ClashUwpUI.ViewModels
                 OnPropertyChanged();
             }
         }
+
+        // ------------------------- 首页网络体检 -------------------------
+        public ObservableCollection<HealthItemViewModel> HealthItems => _healthItems;
+        public string HealthScoreText { get => _healthScoreText; private set => SetField(ref _healthScoreText, value); }
+        public string HealthVerdictText { get => _healthVerdictText; private set => SetField(ref _healthVerdictText, value); }
+        public string HealthCheckedText { get => _healthCheckedText; private set => SetField(ref _healthCheckedText, value); }
+        public bool CanRepairHealth { get => _canRepairHealth; private set => SetField(ref _canRepairHealth, value); }
+        public string HealthHintText { get => _healthHintText; private set => SetField(ref _healthHintText, value); }
+        public SolidColorBrush HealthScoreBrush => _healthScore >= 90 ? HealthGoodBrush : (_healthScore >= 60 ? HealthWarnBrush : HealthBadBrush);
 
         public Visibility NodesEmptyVisibility => Nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         public Visibility ProfilesEmptyVisibility => Profiles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -483,6 +508,7 @@ namespace ClashUwpUI.ViewModels
                 ApplySettingsFields(state);
                 ApplyLogs(state);
                 ApplyInfoCards(state);
+                ApplyHealth(state);
             }
             finally
             {
@@ -844,6 +870,50 @@ namespace ClashUwpUI.ViewModels
             return version;
         }
 
+        private void ApplyHealth(BackendState state)
+        {
+            var h = state.Health;
+            var sig = string.Join("\u001f", h.Items.Select(i => i.Id + ":" + i.Ok + ":" + i.Label + ":" + i.Detail));
+            if (sig != _healthItemsSignature)
+            {
+                _healthItemsSignature = sig;
+                _healthItems.Clear();
+                foreach (var item in h.Items)
+                {
+                    _healthItems.Add(new HealthItemViewModel
+                    {
+                        Label = item.Label,
+                        Detail = item.Detail,
+                        StatusGlyph = item.Ok ? "\uE73E" : "\uE711",
+                        StatusBrush = item.Ok ? HealthPassBrush : HealthFailBrush
+                    });
+                }
+            }
+
+            bool hasItems = h.Items.Count > 0;
+            if (_healthScore != h.Score)
+            {
+                _healthScore = h.Score;
+                OnPropertyChanged(nameof(HealthScoreBrush));
+            }
+            HealthScoreText = hasItems ? h.Score.ToString(CultureInfo.InvariantCulture) : "—";
+            if (!hasItems)
+            {
+                HealthVerdictText = h.State == "checking" ? "体检中…" : (h.State == "error" ? "体检失败" : "等待体检");
+            }
+            else
+            {
+                HealthVerdictText = h.Checking ? "复检中…"
+                    : (h.Score >= 90 ? "优秀" : h.Score >= 75 ? "良好" : h.Score >= 60 ? "一般" : "需修复");
+            }
+            HealthCheckedText = string.IsNullOrEmpty(h.CheckedAt) ? "尚未体检" : "上次体检 " + h.CheckedAt;
+            int fixable = h.Items.Count(i => !i.Ok && !string.IsNullOrEmpty(i.Fix));
+            CanRepairHealth = fixable > 0;
+            HealthHintText = fixable > 0
+                ? "发现 " + fixable + " 项可一键修复"
+                : (hasItems ? (h.Checking ? "正在复检…" : "全部正常 · 每 45 秒自动复查") : "正在检测内核、端口、出站、接管与规则");
+        }
+
         // ------------------------- 用户命令 -------------------------
 
         public async void RequestRefresh()
@@ -854,6 +924,17 @@ namespace ClashUwpUI.ViewModels
         public async void RequestIpRefresh()
         {
             await SendCommandAsync(CreateCommand("refresh_ip"));
+        }
+
+        public async void RequestHealthCheck()
+        {
+            await SendCommandAsync(CreateCommand("health_check"));
+        }
+
+        public async void RequestHealthRepair()
+        {
+            if (!CanRepairHealth) return;
+            await SendCommandAsync(CreateCommand("repair_health"));
         }
 
         public void ToggleIpVisibility()

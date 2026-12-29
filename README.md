@@ -18,12 +18,13 @@
 - 90° 纯直角界面：所有卡片、徽标、设置块 XAML `CornerRadius=0`；`SquareCornerService` 在 1809+ 运行时把原生 `Control.CornerRadius` 也归零。
 - 低内存：后台裁剪发布（单文件约 16 MB）+ Workstation GC + 周期性工作集回收；托盘常驻（关闭主界面后）后台+mihomo 实测合计工作集约 37.6 MB。
 - 首页信息卡（1.4 起）：首页下方新增三块——**IP 信息**（经 Mihomo 混合端口出站查询 ipwho.is：国家/地区、出口 IP 默认打码可点眼睛显示、服务商、组织、位置、自治域、时区、经纬度；每 5 分钟自动刷新，可手动刷新）、**Clash 信息**（内核版本、系统代理地址、混合代理端口、运行时间、规则数量，实时更新）、**系统信息**（操作系统与构建号、开机自启开关、运行模式（标准/管理员）、应用版本、开源许可）。
+- 网络体检（1.5 起）：首页右列新增“网络体检”卡片——每次在后台真实探测 6 项并给出百分制健康分与逐项明细：内核运行（20）、控制器可达（15）、混合端口监听（15）、经混合端口出站的 HTTP 连通与耗时（25）、流量接管（系统代理/WinINET 一致，或 TUN，15）、分流规则（10）。每 45 秒自动复检，可点“重新体检”；发现可修复项时“一键修复”可用——按失败项自动重启内核并/或重新写入系统代理，修复后自动复检。
 
 ## 交付物与目录
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/ClashUwpUI_1.4.0.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/ClashUwpUI_1.5.0.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
 | `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
 | `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
@@ -96,7 +97,8 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
 - **启动方式**：桥接调用 `FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync("watchdog")`；`watchdog` 是清单 `desktop:ParameterGroup` 里定义好的参数组（`--watchdog`），**该重载的参数是参数组 ID，不是命令行**。后台没有收到 `--state-dir` 时，从自身安装路径（`...\WindowsApps\ClashUwpUI_<ver>_x64__<publisherId>\Backend\`）推导出包 FamilyName，定位到自己的 `LocalState\Backend`。
 - **端口**：默认混合端口 17890、控制器 19090（与本机 Clash Verge 的 7897/9097 等无冲突）；被占用时后台自动改用空闲端口并保存。控制器只监听 `127.0.0.1`，secret 随机生成并保存在 `settings.json`。
 - **配置合并**：删除订阅中的 `port`、`socks-port`、`redir-port`、`tproxy-port`、`listeners`、`external-controller-tls/unix/pipe`，强制写入本应用的 `mixed-port`、`allow-lan`、`mode`、`log-level`、`ipv6`、`unified-delay`、`external-controller`、`secret`、`cors`，按设置写入 `tun.enable` / `tun.stack` / `tun.auto-route` / `tun.auto-detect-interface` / `tun.strict-route` / `tun.dns-hijack`，并设置 `profile.store-selected=true` 让节点/模式选择在重启后保留。`profile.fake-ip` 由订阅决定时按该档案实际配置保留。
-- **命令**：`refresh`、`refresh_ip`、`clear_logs`、`set_mode`、`set_system_proxy`、`set_tun`、`set_autostart`、`quit`、`select_group`、`select_proxy`、`test_group`、`close_all_connections`、`apply_settings`、`restart_core`、`import_profile_url`、`import_profile_local`、`update_profile`、`select_profile`、`delete_profile`。
+- **命令**：`refresh`、`refresh_ip`、`health_check`、`repair_health`、`clear_logs`、`set_mode`、`set_system_proxy`、`set_tun`、`set_autostart`、`quit`、`select_group`、`select_proxy`、`test_group`、`close_all_connections`、`apply_settings`、`restart_core`、`import_profile_url`、`import_profile_local`、`update_profile`、`select_profile`、`delete_profile`。
+- **网络体检**：`state.json` 新增 `health`（`state`、`score`、`checked_at`、`checking`、`items[{id,label,ok,detail,fix}]`）。后台线程每 45 秒（及内核就绪后立即）执行：控制器 `GET /version`、`TcpClient` 连接 `127.0.0.1:<mixed_port>` 900ms 超时、带 `WebProxy(127.0.0.1:<mixed_port>)` 的 HTTP 探测（先 `settings.test_url`，失败回退 `https://ipwho.is/`，6 秒超时）、读取 HKCU WinINET 判断系统代理是否与设置一致。`repair_health` 仅修复有 `fix` 标记的失败项：`restart_core` → 请求重启内核；`apply_system_proxy` / `enable_system_proxy` → 重新写入/开启系统代理；内核不就绪时会在内核重启成功后补写系统代理。不自动改节点、订阅、规则或 TUN。
 - **首页信息卡**：`ip_info` 与 `system_info` 写入 `state.json`。IP 查询由后台异步执行（不阻塞主循环），先经 mihomo 混合端口 `127.0.0.1:<mixed_port>` 出站访问 `https://ipwho.is/`，失败再直连回退；成功每 300 秒刷新，失败 60 秒后重试，界面“刷新”按钮发 `refresh_ip`。真实 IP 只写入本机 `state.json`（供界面显示/打码切换），不写入 `backend.log`。开机自启写入当前用户 Run 项，值为 `explorer.exe shell:AppsFolder\<PackageFamilyName>!App`。
 - **托盘常驻与退出**：后台宿主启动后立即创建系统托盘图标（隐藏窗口类 `ClashUwpUITrayWindow`，纯 P/Invoke，不引入 WinForms）。关闭 UWP 主窗口不会结束后台：宿主继续轮询内核、写状态并保留托盘。托盘左键单击/双击打开主界面（`explorer.exe shell:AppsFolder\<Family>!App`），右键菜单：打开主界面 / 系统代理（勾选）/ TUN 模式（勾选）/ 退出 ClashUwpUI；悬停提示每 2 秒刷新“系统代理:开/关 · TUN:开/关”。菜单通过写命令文件与主循环通信：`set_system_proxy`、`set_tun`、`quit`。
   - `quit`：优雅关闭 TUN → 终止 mihomo → 恢复系统代理 → 写最终 state（`status=stopped`）→ 写 `stop.flag` → 删除托盘图标并退出。
@@ -121,7 +123,7 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
 
 全局外观（1.3 起）：所有自定义块（卡片、徽标、统计块等）改为 90° 纯直角（XAML `CornerRadius=0`）；`Services\SquareCornerService.cs` 在页面导航后遍历视觉树，把 1809+ 原生控件的 `Control.CornerRadius` 也设为 0（1709 上自动跳过）。页面关闭了 Frame 缓存（`NavigationCacheMode=Disabled`、`Frame.CacheSize=0`）以降低 UWP 内存。
 
-- **首页**：两列卡片布局（窄屏单列）。“当前配置”卡显示配置名、当前节点、策略组、内核版本；“网络设置”卡含系统代理与 TUN 两个开关；“代理模式”卡为 Rule / Global / Direct 三个单选按钮并显示当前模式；“运行状态”卡显示内核状态/详情、TUN 状态、规则数；“流量统计”卡顶部为自绘流量折线图（60 个采样、约 30 秒窗口，纵轴自适应），下方 6 个统计块（上传速度、下载速度、活动连接、上传量、下载量、内核内存）在窄屏重排为 2 列 × 3 行，宽屏为 3 列 × 2 行。1.4 起下方新增三块：**IP 信息**（左列）与 **Clash 信息**、**系统信息**（右列堆叠）——IP 卡含刷新按钮、国家/地区代码徽标与国家名、打码 IP + 眼睛按钮、服务商/组织/位置/自治域/时区、国家+经度+纬度、自动刷新倒计时与出站方式；Clash 卡含内核版本（显示为 `vX.Y.Z Mihomo`）、系统代理地址、混合代理端口、运行时间（H:MM:SS）、规则数量；系统信息卡含操作系统信息（产品名 · 构建号）、开机自启 ToggleSwitch、运行模式（标准模式/管理员模式）、应用版本、开源许可。
+- **首页**：两列卡片布局（窄屏单列）。左列：“当前配置”卡显示配置名、当前节点、策略组、内核版本；“网络设置”卡含系统代理与 TUN 两个开关；“运行状态”卡显示内核状态/详情、TUN 状态、规则数。右列：“代理模式”卡为 Rule / Global / Direct 三个单选按钮并显示当前模式；1.5 起其下为**网络体检**卡——标题行含“重新体检”按钮，大号健康分（≥90 绿、60–89 琥珀、<60 红）与评级（优秀/良好/一般/需修复）、上次体检时间，6 项探测明细（图标 + 名称 + 结果），底部“一键修复”按钮与提示（全部正常时禁用，显示“每 45 秒自动复查”；有可修复项时启用并显示可修复数量）。1.5 起“运行状态”从左列上方移至左列底部以平衡两列高度。下方“流量统计”卡顶部为自绘流量折线图（60 个采样、约 30 秒窗口，纵轴自适应），下方 6 个统计块（上传速度、下载速度、活动连接、上传量、下载量、内核内存）在窄屏重排为 2 列 × 3 行，宽屏为 3 列 × 2 行。1.4 起流量统计下方还有三块：**IP 信息**（左列）与 **Clash 信息**、**系统信息**（右列堆叠）——IP 卡含刷新按钮、国家/地区代码徽标与国家名、打码 IP + 眼睛按钮、服务商/组织/位置/自治域/时区、国家+经度+纬度、自动刷新倒计时与出站方式；Clash 卡含内核版本（显示为 `vX.Y.Z Mihomo`）、系统代理地址、混合代理端口、运行时间（H:MM:SS）、规则数量；系统信息卡含操作系统信息（产品名 · 构建号）、开机自启 ToggleSwitch、运行模式（标准模式/管理员模式）、应用版本、开源许可。
 - **代理**：顶部卡片包含策略组 ComboBox、当前生效节点、成员数与“测试延迟”按钮；下方 GridView 卡片网格，每张卡片显示节点名（最多两行）、协议徽标、延迟（按阈值着色：≤200ms 绿、≤500ms 琥珀、更高/超时红、未测灰）和“当前”标记。网格列数与卡片宽度由可用宽度计算：≥1000 四列、≥700 三列、≥440 两列，更窄单列。
 - **订阅**：配置名称 + 订阅链接输入、导入订阅链接、配置档案列表（名称/类型/主机/更新时间/大小/当前标记）、更新所选订阅、启用所选配置档案、删除所选配置档案、导入本地 YAML（FileOpenPicker）。导入/更新会把该档案设为当前配置并重启内核加载。
 - **连接**：累计流量卡、当前活动连接列表（目标/协议/流量/规则/链路）、关闭全部连接。
@@ -227,6 +229,12 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
   - Clash 信息：显示内核版本 `v1.19.36 Mihomo`、系统代理地址 `127.0.0.1:17890`、混合代理端口 `17890`、运行时间 `H:MM:SS`（每秒更新，如 `0:00:58`）、规则数量 `522`，全部来自真实 `state.json`。
   - 系统信息：`Windows 10 Pro · 19045.7548`、运行模式 `标准模式`（管理员实例时显示 `管理员模式`）、应用版本 `v1.4.0`、开源许可 `GPL-3.0`；通过 UI Automation 切换“开机自启”开关：On → HKCU `Software\Microsoft\Windows\CurrentVersion\Run` 写入 `ClashUwpUI = explorer.exe shell:AppsFolder\ClashUwpUI_drxdpw8qqsy8r!App` 且 `system_info.autostart=true`；Off → 该值被删除、`autostart=false`。
   - 安装升级：从 1.3.1.0 原位升级到 1.4.0.0 后订阅数据、3 策略组、522 规则、系统代理设置全部保留；`Package.appxmanifest` 版本 1.4.0.0，`dist\Install.ps1` 已指向新包（脚本保持 UTF-8 BOM 以兼容 Windows PowerShell 5.1）。
+- 1.5.0.0 首页“网络体检”实测（Windows 10 19045）：
+  - 布局：运行状态移至左列底部（当前配置 → 网络设置 → 运行状态），右列为代理模式 + 网络体检；真实界面截图核验两列高度基本对齐、原先的空白被体检卡填满（默认 1040×761 窗口与 1920×1040 最大化窗口均检查）。
+  - 健康分：6 项真实探测全部通过，`health.score=100`、`state=ok`，明细为：内核运行 `Mihomo v1.19.36`、控制器 `127.0.0.1:19090`、混合端口 `17890 端口监听中`、出站连通 `www.gstatic.com · 969 ms`、流量接管 `系统代理已开启 · WinINET 一致`、分流规则 `522 条规则 · Rule`；每 45 秒自动复检。
+  - 重新体检：UI Automation 点击“重新体检”按钮后 `checked_at` 由 19:23:35 更新为 19:24:15，出站耗时重新测得 968 ms。
+  - 故障注入与一键修复：发送 `set_system_proxy false` 关闭系统代理后再次体检 → `score=85`，`takeover.ok=false`、`detail=系统代理与 TUN 均未开启`、`fix=enable_system_proxy`，界面“一键修复”按钮由禁用变为启用；UI Automation 点击“一键修复”后系统代理被重新开启（HKCU `ProxyEnable=1`、`ProxyServer=127.0.0.1:17890`），复检回到 `score=100`、`takeover.ok=true`（该次出站探测经回退地址 `ipwho.is · 3000 ms` 通过）。
+  - 出站回退：测试地址 `http://www.gstatic.com/generate_204` 偶发超时时会自动回退到 `https://ipwho.is/`（实测 200），两者都失败才判定“出站连通”失败。
 - UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
 - 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
 - 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。
@@ -252,6 +260,7 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 - 规则只展示前 500 条（总数仍在摘要中显示）；活动连接最多列出前 150 条；日志保留最近 300 条。
 - 不支持规则编辑、配置文件合并 UI、节点延迟排序/测速并发控制、订阅自动定时更新、无 UI 本地订阅备注编辑；改端口/网络设置需手动“应用并重启内核”。（1.4 起支持当前用户的开机自启：登录时经 `explorer.exe shell:AppsFolder\<PFN>!App` 打开 UWP；不写服务/计划任务，不覆盖其他用户。）
 - **IP 信息依赖第三方免费接口 ipwho.is**（无密钥、有速率限制、无 SLA，位置/运营商为基于出口 IP 的估算）；查询由后台统一调度（与当前打开哪个页面无关），优先经 mihomo 混合端口，内核未就绪或代理不可用时回退直连（界面会标注“本机直连获取”）；内核未运行时显示 `自动刷新: —` 且不发起查询。
+- **网络体检的评分与修复边界**：百分比评分按权重累计（内核 20 / 控制器 15 / 混合端口 15 / 出站连通 25 / 流量接管 15 / 分流规则 10），是本地可用性自检而非外部测速或安全审计；“出站连通”只验证经混合端口访问 `settings.test_url`（失败回退 `https://ipwho.is/`）能收到 2xx/3xx，不代表所有网站可用。“一键修复”只做两类动作：对 `restart_core` 项请求重启内核，对系统代理相关项重新写入/开启系统代理；不会自动切换节点、改订阅、改规则或开关 TUN；系统代理开启会修改当前用户 WinINET（与原“系统代理”开关同一逻辑，带备份/恢复）。体检每 45 秒自动执行，期间有一次经代理的 HTTP 探测；内核未运行时不执行探测。
 - 第三方许可：mihomo 遵循其上游 GPL-3.0 许可；Wintun 预编译二进制按 WireGuard LLC 的 Prebuilt Binaries License 随包分发（包内 `Backend\wintun.LICENSE.txt`）。详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 - 仅 x64；产物为开发签名，未上架 Microsoft Store；受限能力 `unvirtualizedResources` 仅在侧载/自签场景直接可用，上架商店需要额外说明理由。
 - 本地 YAML 导入通过系统文件选择器完成；后端 `import_profile_local` 与暂存文件流程已实现并独立测试，选择器交互未做自动化 UI 测试。

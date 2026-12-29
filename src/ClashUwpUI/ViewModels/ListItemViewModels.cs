@@ -1,4 +1,5 @@
 using Windows.UI.Xaml;
+using Windows.UI.Xaml.Media;
 
 namespace ClashUwpUI.ViewModels
 {
@@ -30,5 +31,13 @@ namespace ClashUwpUI.ViewModels
         public string Type { get; set; }
         public string Payload { get; set; }
         public string Proxy { get; set; }
+    }
+
+    public sealed class HealthItemViewModel
+    {
+        public string Label { get; set; }
+        public string Detail { get; set; }
+        public string StatusGlyph { get; set; }
+        public SolidColorBrush StatusBrush { get; set; }
     }
 }
