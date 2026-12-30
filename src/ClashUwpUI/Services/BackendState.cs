@@ -26,6 +26,7 @@ namespace ClashUwpUI.Services
         public BackendIpInfo Ip { get; } = new BackendIpInfo();
         public BackendSystemInfo System { get; } = new BackendSystemInfo();
         public BackendPurity Purity { get; } = new BackendPurity();
+        public BackendUnlock Unlock { get; } = new BackendUnlock();
 
         public int MixedPort { get; set; } = 17890;
         public int ControllerPort { get; set; } = 19090;
@@ -161,6 +162,28 @@ namespace ClashUwpUI.Services
                             Detail = Str(o, "detail", ""),
                             Status = Str(o, "status", "info"),
                             Delta = Int(o, "delta", 0)
+                        });
+                    }
+                }
+
+                var unlock = Obj(root, "unlock");
+                if (unlock != null)
+                {
+                    result.Unlock.State = Str(unlock, "state", "idle");
+                    result.Unlock.Checking = Bool(unlock, "checking", false);
+                    result.Unlock.Error = Str(unlock, "error", "");
+                    foreach (var item in Arr(unlock, "items"))
+                    {
+                        if (!(item.ValueType == JsonValueType.Object)) continue;
+                        var o = item.GetObject();
+                        result.Unlock.Items.Add(new BackendUnlockItem
+                        {
+                            Key = Str(o, "key", ""),
+                            Name = Str(o, "name", ""),
+                            Status = Str(o, "status", "pending"),
+                            Region = Str(o, "region", ""),
+                            Detail = Str(o, "detail", ""),
+                            CheckedAt = Str(o, "checked_at", "")
                         });
                     }
                 }
@@ -466,5 +489,23 @@ namespace ClashUwpUI.Services
         public string Detail { get; set; } = "";
         public string Status { get; set; } = "info";
         public int Delta { get; set; }
+    }
+
+    public sealed class BackendUnlock
+    {
+        public string State { get; set; } = "idle";
+        public bool Checking { get; set; }
+        public string Error { get; set; } = "";
+        public List<BackendUnlockItem> Items { get; } = new List<BackendUnlockItem>();
+    }
+
+    public sealed class BackendUnlockItem
+    {
+        public string Key { get; set; } = "";
+        public string Name { get; set; } = "";
+        public string Status { get; set; } = "pending";
+        public string Region { get; set; } = "";
+        public string Detail { get; set; } = "";
+        public string CheckedAt { get; set; } = "";
     }
 }

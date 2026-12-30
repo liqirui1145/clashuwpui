@@ -21,12 +21,13 @@
 - IP 纯净度检测（1.6 起，替换 1.5 的“网络体检”）：首页通栏卡片——后台多源采集出口 IP 的类型、匿名标记、滥用风险、DNSBL、RPKI 与定位证据，输出 0–100 本地评估分与 A+/A/B/C/D/F 等级（等级线与评分思路参考 cleanip.io/scoring，非 CleanIP 官方分数）。本地计分规则：网络类型起评（住宅/宽带 92、移动 88、企业 80、机房/托管 56、未知 64）；代理/VPN/Tor 标记（非机房 -16/-20/-35，机房地址被数据源统一标成代理不重复扣分）；proxycheck 滥用风险分（≥75 -18、≥50 -12、≥25 -6）；DNSBL 命中（邮件类 bl.spamcop.net -5，其余每个 -10，总上限 -25）；RPKI 经有效验证为无效时 -8；来源间国家不一致 -6；同州/省内的城市级地理库差异只提示不扣分；未取到或未命中的来源不计分也不虚加干净分。有效来源不足 3/5 或无法确认网络类型时显示“证据不足，暂不评分”。各来源自动重试（ip-api/proxycheck/RIPEstat 3 次、DNSBL 每区 2 次）；每 5 分钟自动复检，可手动“重新检测”。
 - 关于页（1.7 起）：左侧导航末尾新增“关于”——应用版本、界面框架、代理内核、后台宿主、系统要求与开源许可；GitHub 仓库 / Releases / Issues 链接（可直接点击打开）与“复制仓库地址”按钮；数据来源与声明（IP 信息、IP 纯净度检测的数据源与口径、第三方组件许可、AI 辅助开发声明）。首页在 1.7 去掉了标题下的概览副标题、IP 纯净度卡底部的口径长说明、IP 信息卡底部小字与页面底部版本文字，这些信息集中到“关于”页。
 - 快捷工具（1.7.5 起）：设置页新增“快捷工具”分区，提供 **Steam++（Watt Toolkit）** 一键启动入口——后台优先按“开始”应用（`Get-StartApps` → `shell:AppsFolder\<AppID>`，覆盖 Microsoft Store 版与常见桌面版）唤起，其次检查常见安装目录 / App Paths / 卸载注册表 / 开始菜单快捷方式（桌面版）；未检测到安装时自动打开官网 `https://steampp.net/` 下载页。1.7.6 起该行描述下方追加作者说明文字（入口目的、能加速 GitHub 等但不能加速 X / 谷歌系 / Meta 系 / Telegram 等），并在“启动”旁提供“删除此框”按钮：点击后整个“快捷工具”分区从设置页隐藏，持久化在 `settings.json` 的 `QuickToolsHidden`（改回 `false` 后重启应用，或发送 `set_quick_tools_hidden` 且 `hidden=false` 可恢复）。
+- 解锁测试（1.9 起）：左侧导航新增“测试”模块，页面为“解锁测试”——两列自适应卡片（窄屏单列）展示 10 个检测项：哔哩哔哩大陆、哔哩哔哩港澳台、Bahamut Anime、ChatGPT iOS、ChatGPT Web、Disney+、Gemini、Netflix、Prime Video、Youtube Premium。支持“测试全部”与每张卡片单独重测；后台经 mihomo 混合端口（`127.0.0.1:<mixed-port>`）出站、按当前规则与节点检测，最多 4 项并发、单项 20 秒超时、网络错误自动重试一次；结果显示“支持 / 不支持 / 仅自制剧 / 即将上线 / 测试失败 / 待测试 / 测试中…”以及地区代码，并持久化到 `unlock-results.json`。
 
 ## 交付物与目录
 
 | 路径 | 说明 |
 | --- | --- |
-| `dist/ClashUwpUI_1.8.2.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
+| `dist/ClashUwpUI_1.9.1.0_x64.appxbundle` | 已签名的 UWP 安装包（.NET Native AOT；内含 UWP 前端、裁剪后的 `Backend\ClashUwpUI.Backend.exe`（约 16 MB）、`mihomo.exe`、`wintun.dll`、`geodata\*`） |
 | `dist/Dependencies/x64/` | .NET Native Framework / Runtime 2.2、VCLibs 框架依赖 |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发签名证书公钥 |
 | `dist/Install.ps1` | 一键安装脚本（信任证书、装依赖、注册/更新包并启动） |
@@ -99,7 +100,7 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
 - **启动方式**：桥接调用 `FullTrustProcessLauncher.LaunchFullTrustProcessForCurrentAppAsync("watchdog")`；`watchdog` 是清单 `desktop:ParameterGroup` 里定义好的参数组（`--watchdog`），**该重载的参数是参数组 ID，不是命令行**。后台没有收到 `--state-dir` 时，从自身安装路径（`...\WindowsApps\ClashUwpUI_<ver>_x64__<publisherId>\Backend\`）推导出包 FamilyName，定位到自己的 `LocalState\Backend`。
 - **端口**：默认混合端口 17890、控制器 19090（与本机 Clash Verge 的 7897/9097 等无冲突）；被占用时后台自动改用空闲端口并保存。控制器只监听 `127.0.0.1`，secret 随机生成并保存在 `settings.json`。
 - **配置合并**：删除订阅中的 `port`、`socks-port`、`redir-port`、`tproxy-port`、`listeners`、`external-controller-tls/unix/pipe`，强制写入本应用的 `mixed-port`、`allow-lan`、`mode`、`log-level`、`ipv6`、`unified-delay`、`external-controller`、`secret`、`cors`，按设置写入 `tun.enable` / `tun.stack` / `tun.auto-route` / `tun.auto-detect-interface` / `tun.strict-route` / `tun.dns-hijack`，并设置 `profile.store-selected=true` 让节点/模式选择在重启后保留。`profile.fake-ip` 由订阅决定时按该档案实际配置保留。
-- **命令**：`refresh`、`refresh_ip`、`purity_check`、`clear_logs`、`set_mode`、`set_system_proxy`、`set_tun`、`set_autostart`、`quit`、`select_group`、`select_proxy`、`test_group`、`close_all_connections`、`apply_settings`、`restart_core`、`import_profile_url`、`import_profile_local`、`update_profile`、`select_profile`、`delete_profile`。
+- **命令**：`refresh`、`refresh_ip`、`purity_check`、`unlock_test_all`、`unlock_test_item`、`clear_logs`、`set_mode`、`set_system_proxy`、`set_tun`、`set_autostart`、`quit`、`select_group`、`select_proxy`、`test_group`、`close_all_connections`、`apply_settings`、`restart_core`、`import_profile_url`、`import_profile_local`、`update_profile`、`select_profile`、`delete_profile`。
 - **IP 纯净度检测**：`state.json` 新增 `purity`（state/checking/ip/score/grade/summary/checked_at/location/type/coverage/low_confidence/auto_refresh_in/error/factors[{id,label,detail,status,delta}]）。后台线程在内核运行时自动执行（每 300 秒，手动命令 `purity_check`），所有请求经 `WebProxy(127.0.0.1:<mixed_port>)` 出站：`ipwho.is` 出口信息（已有 IP 信息卡的同源快照）+ `ip-api.com`（HTTP，proxy/hosting/mobile/reverse 等）+ `proxycheck.io`（risk/proxy/vpn/type）+ Google DoH `https://dns.google/resolve` 查询 4 个 DNSBL（zen.spamhaus.org、bl.spamcop.net、dnsbl.dronebl.org、all.s5h.net，DoH 返回 NXDOMAIN 视为未收录，127.255.255.x 视为无结论）+ RIPEstat（先 `network-info` 取实际广播前缀与起源 ASN，再 `rpki-validation` 校验）；失败来源自动重试并记为“未检测”。评分在本机计算，不调用 cleanip.io 官方 API（其 `/api/v2/{ip}` 需要 `X-API-Key`，无 key 返回 401）。
 - **首页信息卡**：`ip_info` 与 `system_info` 写入 `state.json`。IP 查询由后台异步执行（不阻塞主循环），先经 mihomo 混合端口 `127.0.0.1:<mixed_port>` 出站访问 `https://ipwho.is/`，失败再直连回退；成功每 300 秒刷新，失败 60 秒后重试，界面“刷新”按钮发 `refresh_ip`。真实 IP 只写入本机 `state.json`（供界面显示/打码切换），不写入 `backend.log`。开机自启写入当前用户 Run 项，值为 `explorer.exe shell:AppsFolder\<PackageFamilyName>!App`。
 - **托盘常驻与退出**：后台宿主启动后立即创建系统托盘图标（隐藏窗口类 `ClashUwpUITrayWindow`，纯 P/Invoke，不引入 WinForms）。关闭 UWP 主窗口不会结束后台：宿主继续轮询内核、写状态并保留托盘。托盘左键单击/双击打开主界面（`explorer.exe shell:AppsFolder\<Family>!App`），右键菜单：打开主界面 / 系统代理（勾选）/ TUN 模式（勾选）/ 退出 ClashUwpUI；悬停提示每 2 秒刷新“系统代理:开/关 · TUN:开/关”。菜单通过写命令文件与主循环通信：`set_system_proxy`、`set_tun`、`quit`。
@@ -107,7 +108,7 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
   - UWP 轮询发现 `state.json` 超过 3 秒未更新且无 `stop.flag` 时自动重新拉起后台；检测到 `stop.flag` 则不再拉起。重新打开 UWP（`StartAsync`）或后端重新启动时清除 `stop.flag`，并复用/重建后台。订阅下载/更新期间状态刷新会被阻塞（最长约 30 秒/次并带重试），UWP 对这两类命令把自动重启判定推迟 100 秒；`apply_settings` 推迟 30 秒。
   - `set_tun`：托盘切换 TUN，非管理员实例启用时走与界面相同的 UAC 提权移交（旧实例退出并移除托盘，管理员实例接管后重建托盘）。
   - 后台被任务管理器强杀时不会写 `stop.flag`，UWP 开着会自动拉起。
-- **状态快照**：`state.json` 为原子替换写入（临时文件 + rename，失败重试并带直接覆盖兜底），UWP 读取时以 `FileShare.ReadWrite | FileShare.Delete` 打开，避免与后台替换写入冲突。字段：`backend{status,error,core_version,pid,controller,mixed_port,uptime_seconds}`、`mode`、`system_proxy_enabled`、`settings{...}`、`active_profile_id`、`profiles[]`、`selected_group`、`groups[]{name,type,now,selectable,members[]{name,type,latency,alive,current}}`、`rules[]`、`rule_count`、`connections[]`、`connection_count`、`upload_total`、`download_total`、`logs[]{time,level,message}`。
+- **状态快照**：`state.json` 为原子替换写入（临时文件 + rename，失败重试并带直接覆盖兜底），UWP 读取时以 `FileShare.ReadWrite | FileShare.Delete` 打开，避免与后台替换写入冲突。字段：`backend{status,error,core_version,pid,controller,mixed_port,uptime_seconds}`、`mode`、`system_proxy_enabled`、`settings{...}`、`active_profile_id`、`profiles[]`、`selected_group`、`groups[]{name,type,now,selectable,members[]{name,type,latency,alive,current}}`、`rules[]`、`rule_count`、`connections[]`、`connection_count`、`upload_total`、`download_total`、`logs[]{time,level,message}`、`tun_phase`、`tun_error`、`unlock{state,checking,error,items[]{key,name,status,region,detail,checked_at}}`。
 - **系统代理**：写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings` 的 `ProxyEnable`/`ProxyServer`/`ProxyOverride`，并调用 `InternetSetOption(39/37)` 通知 WinINET。首次开启把原值备份进 `sysproxy_backup.json`；关闭时写回备份并删除备份文件；后台正常退出（含托盘“退出”与提权交接时的旧实例退出）也恢复。`_http` 控制器调用不使用任何系统代理。
 - **注册表虚拟化**：打包的完全信任进程默认和 UWP 一样会把 HKCU 写入重定向到包私有 hive，外部进程看不到。清单因此声明了 `rescap:unvirtualizedResources` 能力并在 `<Properties>` 中设置 `desktop6:RegistryWriteVirtualization=disabled`（见 `Package.appxmanifest`），系统代理才真正写到当前用户真实注册表。该属性自 Windows 10 1903（18362）起支持；1709–1809 上它会被忽略，系统代理只落在包的虚拟注册表里，其他应用看不到（内核与 17890 混合端口的本地代理仍可正常使用）。
 - **TUN 模式**：
@@ -122,7 +123,7 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
 
 ## 界面清单
 
-导航（1.2 起）：**首页、代理、订阅、连接、规则、日志、设置**；启动默认进入首页。（1.7 起导航末尾新增 **关于**，排在“设置”之后。）原“模式设置”独立页面不再占用导航，模式切换放在首页的“代理模式”卡片（页面文件保留）。
+导航（1.2 起）：**首页、代理、订阅、连接、规则、日志、设置**；启动默认进入首页。（1.7 起导航末尾新增 **关于**，排在“设置”之后；1.9 起在“规则”后新增 **测试**。）原“模式设置”独立页面不再占用导航，模式切换放在首页的“代理模式”卡片（页面文件保留）。
 
 全局外观（1.3 起）：所有自定义块（卡片、徽标、统计块等）改为 90° 纯直角（XAML `CornerRadius=0`）；`Services\SquareCornerService.cs` 在页面导航后遍历视觉树，把 1809+ 原生控件的 `Control.CornerRadius` 也设为 0（1709 上自动跳过）。页面关闭了 Frame 缓存（`NavigationCacheMode=Disabled`、`Frame.CacheSize=0`）以降低 UWP 内存。
 
@@ -131,6 +132,7 @@ Win32 全信任后台宿主 ClashUwpUI.Backend.exe（单一实例 Mutex，--watc
 - **订阅**：配置名称 + 订阅链接输入、导入订阅链接、配置档案列表（名称/类型/主机/更新时间/大小/当前标记）、更新所选订阅、启用所选配置档案、删除所选配置档案、导入本地 YAML（FileOpenPicker）。导入/更新会把该档案设为当前配置并重启内核加载。
 - **连接**：累计流量卡、当前活动连接列表（目标/协议/流量/规则/链路）、关闭全部连接。
 - **规则**：当前配置的规则列表（类型/载荷/出口策略），显示前 500 条并标注总数（订阅实测 522 条）。
+- **测试（1.9 起）**：解锁测试页。10 张流媒体/AI 服务卡片（两列自适应，窄屏单列），每张显示服务名、状态徽标、地区代码、测试时间与单独的刷新按钮；右上角“测试全部”。检测逻辑全部在后台：使用浏览器 UA 经 mihomo 混合端口出站，按当前规则与节点请求各服务自己的接口/页面并解析（B 站 playurl code、Bahamut deviceid/token、ChatGPT iOS 响应文本、ChatGPT Web `cookie_requirements` + Cloudflare trace、Disney+ 设备/令牌/GraphQL 与主页面回退、Gemini 页面 `,2,1,200,"XXX"` 标记、Netflix Fast.com API 与 title 页面兜底、Prime Video `currentTerritory`、YouTube Premium 页面文本与地区提取）；结果写入 `state.json` 的 `unlock` 并持久化到 `unlock-results.json`。
 - **日志**：只读、可滚动 TextBox；CommandBar 提供“复制日志”“清空日志”；最多保留最近 300 条（后端日志与 UI 操作日志合并），复制只写系统剪贴板且不覆盖真实日志。
 - **设置**：MDL2 设置行（标题 + 说明 + 控件）；混合端口、日志级别、延迟测试地址、允许局域网、IPv6、统一延迟、**TUN 模式开关与 TUN 协议栈 ComboBox（gVisor / system / mixed）**、系统代理绕过列表；“应用并重启内核”“重启内核”；只读内核信息卡（内核版本、控制器地址、PID、控制器端口）。设置行自身宽度不足 560 epx 时控件换行到说明下方；页面外层按 320 / 720 / 1024 断点调整边距与滚动区域。
 - **关于**（1.7 起）：应用信息（版本、UWP/XAML/C# · 最低 Windows 10 1709 / 16299 · x64、mihomo v1.19.36、.NET 10 后台、GPL-3.0）；项目与反馈（GitHub 仓库 / Releases / Issues 三个可直接点击的链接 + “复制仓库地址”按钮与复制结果提示）；数据来源与声明（IP 信息 ipwho.is；IP 纯净度检测的本地多源评估及口径说明；第三方组件许可；AI 辅助开发声明）。
@@ -286,6 +288,12 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
   - **纯 TUN 数据面**（系统代理确认关闭：注册表 `ProxyEnable=0`、`state.system_proxy_enabled=false`；并清空 `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY`/`NO_PROXY`）：fake-ip 解析 `www.google.com → 198.18.0.48`、`www.youtube.com → 198.18.0.22`、`www.wikipedia.org → 198.18.0.52`、`github.com → 198.18.0.53`；默认路由同时有物理网卡 `192.168.1.1` 与 TUN `198.18.0.2/ClashUwpUI`。不设代理 curl 实测：**YouTube 200（2.61s，remote 198.18.0.22，913,080 B）**、**Wikipedia 200（1.59s，198.18.0.52，122,176 B）**、gstatic 204（1.18s，198.18.0.32）、Google generate_204 204（1.18s，198.18.0.48）、**GitHub 200（1.93s，198.18.0.53，532,241 B）**、YouTube generate_204 204（1.14s，198.18.0.22）。mihomo 日志确认流量由 TUN 源地址 `198.18.0.1` 进入并按规则走节点：`[TCP] 198.18.0.1:8587 --> www.youtube.com:443 match DomainKeyword(youtube) using 一元机场.VIP[美国-美西极速-rl(主力E)gemini]`，Wikipedia/gstatic/Google/GitHub 同样有 `[TCP] 198.18.0.1:… --> …:443 … using 节点` 记录。测试结束时再次确认 `ProxyEnable=0`、`system_proxy_enabled=false`。
   - **升级保留数据**：从 1.8.1.0 原位升级到 1.8.2.0，真实订阅（59933 B）、3 策略组、522 规则、节点 `美国-美西极速-rl(主力E)gemini` 与设置全部保留。
   - 完整修复过程、隔离实验数据和限制说明见 [docs/tun-fix-journal-1.8.2.md](docs/tun-fix-journal-1.8.2.md)。
+- 1.9.1.0 “测试”模块（解锁测试）实测（Windows 10 19045）：
+  - 导航新增“测试”（位于“规则”与“日志”之间），页面标题“解锁测试”；UIA 读出 10 个卡片（含服务名、状态、地区、测试时间与“重新测试 X”按钮），两列布局（内容宽 ≥540 epx 两列，否则单列）。
+  - 测试全部（当前节点 `美国-美西极速-rl(主力E)gemini`，经 mihomo 混合端口；系统代理关闭）：约 6 秒完成，结果——哔哩哔哩大陆 **支持**；哔哩哔哩港澳台 **不支持**；Bahamut Anime **测试失败（HTTP 403）**；ChatGPT iOS **支持（US）**；ChatGPT Web **支持（US）**；Disney+ **不支持（IP 被 Disney+ 禁止）**；Gemini **支持（FRA）**；Netflix **支持（US）**；Prime Video **支持（US）**；Youtube Premium **支持（FR）**。`state.json` 的 `unlock` 同步为 `state=done`，每项含 `status/region/detail/checked_at`。
+  - 单项重测：点击“重新测试 Netflix”后仅该项进入 `testing`，约 1 秒更新为 `yes/US`，测试时间由 19:07:35 变为 19:07:45；UIA 容器名随之更新（“Netflix，支持，地区 US，测试时间 19:07:45”）。
+  - 实现中修过的两个坑：① YouTube 在 .NET 下因 Cookie 导致被重定向到 `consent.youtube.com` 并停在同意页，改为该检测项单独禁用 Cookie（其他项仍用 CookieContainer）后拿到正常 `/premium` 页面并解析成功；② Bahamut `GetStringAsync` 对 403 直接抛异常，改为 `GetAsync` 读取状态码并显示失败原因；另为网络/超时失败增加一次自动重试（1.9.0 首次运行时曾因节点瞬时 TLS 抖动使 8 项误报网络错误，重试可恢复）。
+  - 持久化：结果写入 `unlock-results.json`，升级到 1.9.1.0 后真实订阅（59933 B）、3 策略组、522 规则、节点与设置保留；TUN 仍为 active、系统代理保持关闭（`ProxyEnable=0`）。
 - UWP 启动后 `FullTrustProcessLauncher` 自动拉起 `ClashUwpUI.Backend.exe` 与 `mihomo.exe`，`state.json` 连续刷新，界面显示“内核运行中 / Mihomo v1.19.36 / 控制器 127.0.0.1:19090 · PID”。直接双击包内 exe 或传入错误参数组会失败（系统按包上下文启动），这是预期行为。
 - 真实订阅通过“配置订阅”页导入成功：3 个策略组（84 / 83 / 87 级别成员数，随订阅变动）、522 条规则；`state.json` 与 `backend.log` 不含订阅 token。
 - 节点点击切换（如切到“美国-美西极速-rl(主力B)gemini”）、策略组切换、Rule → Global → Direct → Rule 切换、`测试当前策略组延迟`（约 6 秒完成，34 个成员测出正延迟）均生效并反映到状态。
@@ -310,6 +318,7 @@ Copy-Item D:\ClashUwpUI\backend\publish\ClashUwpUI.Backend.exe D:\ClashUwpUI\src
 - **系统代理真实注册表写入需要 Windows 10 1903+**（`unvirtualizedResources` + `RegistryWriteVirtualization=disabled`）。在 1709–1809 上界面与内核仍工作，但系统代理写入会被包虚拟化，其他应用看不到；请使用 1903+ 或改用其他代理接管方式。
 - **订阅回退**：直连下载失败会重试一次，再回退使用本机系统代理。本机系统代理若正指向本应用自己的 17890，可能形成经 mihomo 上游的绕行；控制器请求不走系统代理。
 - 规则只展示前 500 条（总数仍在摘要中显示）；活动连接最多列出前 150 条；日志保留最近 300 条。
+- **解锁测试（1.9）**：结果取决于当前规则、出口 IP 与节点质量，测试请求同样走混合端口的规则分流（例如 B 站可能走 DIRECT，其他服务走所选节点）；不同服务的地区码来自其自身响应（如 ChatGPT 的 Cloudflare `loc`、Gemini/YouTube 的地区标记，可能为两位或三位代码），不等同于出口 IP 地理位置。判定逻辑依赖各服务当前接口/页面文本，服务改版后可能返回“测试失败”或“不支持”，需要更新判定规则。结果仅供参考，不代表登录账号后的实际可用性（如会员订阅状态、账号风控）。
 - 不支持规则编辑、配置文件合并 UI、节点延迟排序/测速并发控制、订阅自动定时更新、无 UI 本地订阅备注编辑；改端口/网络设置需手动“应用并重启内核”。（1.4 起支持当前用户的开机自启：登录时经 `explorer.exe shell:AppsFolder\<PFN>!App` 打开 UWP；不写服务/计划任务，不覆盖其他用户。）
 - **IP 信息依赖第三方免费接口 ipwho.is**（无密钥、有速率限制、无 SLA，位置/运营商为基于出口 IP 的估算）；查询由后台统一调度（与当前打开哪个页面无关），优先经 mihomo 混合端口，内核未就绪或代理不可用时回退直连（界面会标注“本机直连获取”）；内核未运行时显示 `自动刷新: —` 且不发起查询。
 - **IP 纯净度检测的边界**：本应用展示的是**本地多源评估分**（沿用 cleanip.io 的 0–100 与 A+≥91 / A≥81 / B≥66 / C≥46 / D≥21 / F 等级线，评分思路参考 cleanip.io/scoring），**不是 cleanip.io 官方分数**，也不使用其私有数据库、/24 邻居实测、30 天观察与付费情报源；官方报告需自行到 cleanip.io 查询。/scoring 明确说明其主分不是固定权重六维相加，因此本地公式只求“有证据才扣、缺失不当干净”：base 为住宅/宽带 92、移动 88、企业 80、机房/托管 56、未知 64；非机房匿名标记 -16/-20/-35；proxycheck risk ≥75/-18、≥50/-12、≥25/-6；DNSBL 命中按类别 -5 或 -10（上限 -25）；RPKI 有效验证为 invalid 时 -8；来源国家不一致 -6；本地没有可信证据时不给奖励分，也不展示“干净”结论；有效来源不足 3/5 或无法确认网络类型时只显示“证据不足，暂不评分”。第三方接口（ipwho.is、ip-api.com、proxycheck.io、dns.google、stat.ripe.net）均为免费公开服务，存在限流、可用性波动与数据时效差异；查询与评分由后台定时执行（内核运行时每 5 分钟），全部经本机 mihomo 混合端口出站。

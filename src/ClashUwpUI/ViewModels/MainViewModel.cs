@@ -54,6 +54,9 @@ namespace ClashUwpUI.ViewModels
         private bool _quickToolsHidden;
         private string _tunPhase = "";
         private string _tunError = "";
+        private bool _unlockChecking;
+        private string _unlockError = "";
+        private string _unlockSignature = "";
         private int _selectedGroupIndex = -1;
         private ProfileViewModel _selectedProfile;
 
@@ -111,7 +114,7 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.8.2";
+        private string _appVersionShort = "v1.9.1";
 
         // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
         private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
@@ -137,6 +140,11 @@ namespace ClashUwpUI.ViewModels
             Profiles = new ObservableCollection<ProfileViewModel>();
             Connections = new ObservableCollection<ConnectionViewModel>();
             Rules = new ObservableCollection<RuleViewModel>();
+            UnlockItems = new ObservableCollection<UnlockItemViewModel>();
+            foreach (var def in UnlockItemViewModel.Defaults)
+            {
+                UnlockItems.Add(new UnlockItemViewModel(def.Key, def.Name));
+            }
             AppendUiLog("UWP 前端已启动，正在连接 Win32 后台宿主与 Mihomo 内核…");
         }
 
@@ -146,6 +154,7 @@ namespace ClashUwpUI.ViewModels
         public ObservableCollection<ProfileViewModel> Profiles { get; }
         public ObservableCollection<ConnectionViewModel> Connections { get; }
         public ObservableCollection<RuleViewModel> Rules { get; }
+        public ObservableCollection<UnlockItemViewModel> UnlockItems { get; }
 
         // ------------------------- 运行状态 -------------------------
         public string BackendStatusText { get => _backendStatusText; private set => SetField(ref _backendStatusText, value); }
@@ -585,6 +594,7 @@ namespace ClashUwpUI.ViewModels
                 ApplyLogs(state);
                 ApplyInfoCards(state);
                 ApplyPurity(state);
+                ApplyUnlock(state);
             }
             finally
             {
@@ -868,6 +878,51 @@ namespace ClashUwpUI.ViewModels
             OnPropertyChanged(nameof(TunSummaryText));
         }
 
+        private void ApplyUnlock(BackendState state)
+        {
+            var unlock = state.Unlock;
+            var sb = new System.Text.StringBuilder();
+            sb.Append(unlock.Checking ? '1' : '0').Append('|').Append(state.Status).Append('|').Append(unlock.Error ?? "").Append('\u001f');
+            foreach (var it in unlock.Items)
+            {
+                sb.Append(it.Key).Append('\u001e').Append(it.Status ?? "").Append('\u001e').Append(it.Region ?? "").Append('\u001e').Append(it.Detail ?? "").Append('\u001e').Append(it.CheckedAt ?? "").Append('\u001d');
+            }
+            var signature = sb.ToString();
+            if (signature == _unlockSignature) return;
+            _unlockSignature = signature;
+
+            _unlockChecking = unlock.Checking;
+            _unlockError = unlock.Error ?? "";
+            OnPropertyChanged(nameof(UnlockTestAllText));
+            OnPropertyChanged(nameof(UnlockCanTestAll));
+            OnPropertyChanged(nameof(UnlockErrorText));
+            OnPropertyChanged(nameof(UnlockErrorVisibility));
+
+            var canTest = state.Status == "running" && !unlock.Checking;
+            foreach (var source in unlock.Items)
+            {
+                UnlockItemViewModel item = null;
+                foreach (var existing in UnlockItems)
+                {
+                    if (existing.Key == source.Key)
+                    {
+                        item = existing;
+                        break;
+                    }
+                }
+                if (item == null)
+                {
+                    item = new UnlockItemViewModel(source.Key, source.Name);
+                    UnlockItems.Add(item);
+                }
+                item.UpdateFrom(source, canTest);
+            }
+            foreach (var item in UnlockItems)
+            {
+                item.SetTestEnabled(canTest);
+            }
+        }
+
         private void ApplyLogs(BackendState state)
         {
             if (DateTime.UtcNow < _ignoreLogsUntilUtc) return;
@@ -950,7 +1005,7 @@ namespace ClashUwpUI.ViewModels
             OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
             RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
             AutostartEnabled = sys.Autostart;
-                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.8.2" : "v" + sys.AppVersion;
+                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.9.1" : "v" + sys.AppVersion;
         }
 
         private static string FormatCoreDisplayVersion(string raw)
@@ -1051,6 +1106,21 @@ namespace ClashUwpUI.ViewModels
         public async void RequestPurityCheck()
         {
             await SendCommandAsync(CreateCommand("purity_check"));
+        }
+
+        public async void RequestUnlockTestAll()
+        {
+            AppendUiLog("已提交解锁测试：全部项目（经 mihomo 混合端口出站，结果取决于当前规则与节点）。");
+            await SendCommandAsync(CreateCommand("unlock_test_all"));
+        }
+
+        public async void RequestUnlockTestItem(UnlockItemViewModel item)
+        {
+            if (item == null || string.IsNullOrEmpty(item.Key)) return;
+            AppendUiLog("已提交解锁测试：" + item.Name);
+            var cmd = CreateCommand("unlock_test_item");
+            cmd.Add("key", JsonValue.CreateStringValue(item.Key));
+            await SendCommandAsync(cmd);
         }
 
         public void ToggleIpVisibility()
@@ -1305,6 +1375,11 @@ namespace ClashUwpUI.ViewModels
         }
 
         public Visibility QuickToolsVisibility => _quickToolsHidden ? Visibility.Collapsed : Visibility.Visible;
+
+        public string UnlockTestAllText => _unlockChecking ? "测试中…" : "测试全部";
+        public bool UnlockCanTestAll => IsBackendRunning && !_unlockChecking;
+        public string UnlockErrorText => _unlockError;
+        public Visibility UnlockErrorVisibility => string.IsNullOrEmpty(_unlockError) ? Visibility.Collapsed : Visibility.Visible;
 
         public async void HideQuickTools()
         {

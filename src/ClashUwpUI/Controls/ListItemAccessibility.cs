@@ -39,6 +39,11 @@ namespace ClashUwpUI.Controls
                 name = rule.Name;
                 help = rule.Subtitle;
             }
+            else if (args.Item is UnlockItemViewModel unlock)
+            {
+                name = unlock.AccessibilityText;
+                help = "使用卡片右上角的刷新按钮重新测试该服务";
+            }
 
             if (!string.IsNullOrEmpty(name))
             {

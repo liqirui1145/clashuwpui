@@ -96,6 +96,46 @@ internal sealed class PuritySnapshot
     public List<PurityFactor> Factors { get; set; } = new();
 }
 
+internal sealed class UnlockItemState
+{
+    public string Key { get; set; } = "";
+    public string Name { get; set; } = "";
+    public string Status { get; set; } = "pending";
+    public string Region { get; set; } = "";
+    public string Detail { get; set; } = "";
+    public string CheckedAt { get; set; } = "";
+}
+
+internal sealed class UnlockTestResult
+{
+    public string Status { get; set; } = "failed";
+    public string Region { get; set; } = "";
+    public string Detail { get; set; } = "";
+
+    public UnlockTestResult(string status, string region = "", string detail = "")
+    {
+        Status = status ?? "failed";
+        Region = region ?? "";
+        Detail = detail ?? "";
+    }
+
+    public static UnlockTestResult Yes(string region = "") => new("yes", region);
+
+    public static UnlockTestResult No(string detail = "") => new("no", "", detail);
+
+    public static UnlockTestResult Failed(string detail = "") => new("failed", "", detail);
+
+    public static UnlockTestResult Soon(string detail = "", string region = "") => new("soon", region, detail);
+
+    public static UnlockTestResult Originals() => new("originals");
+
+    public UnlockTestResult WithRegion(string region)
+    {
+        if (!string.IsNullOrEmpty(region)) Region = region;
+        return this;
+    }
+}
+
 internal sealed class IpApiResult
 {
     public bool ok;
@@ -154,7 +194,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.8.2";
+    private const string AppVersion = "1.9.1";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -251,6 +291,15 @@ internal sealed class BackendHost
     private string _purityError = "";
     private PuritySnapshot _purity = new();
 
+    // 解锁测试（流媒体 / AI 服务可用性）：经 mihomo 混合端口出站，结果持久化到 unlock-results.json。
+    private readonly object _unlockLock = new();
+    private readonly object _unlockSaveLock = new();
+    private bool _unlockTesting;
+    private string _unlockState = "idle";
+    private string _unlockError = "";
+    private List<UnlockItemState> _unlockItems = CreateUnlockItems();
+    private readonly string _unlockResultsPath;
+
     public BackendHost(string[] args)
     {
         _stateDir = ParseStateDir(args);
@@ -266,6 +315,7 @@ internal sealed class BackendHost
         _exeDir = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         _mihomoPath = Path.Combine(_exeDir, "mihomo.exe");
         _geoDir = Path.Combine(_exeDir, "geodata");
+        _unlockResultsPath = Path.Combine(_stateDir, "unlock-results.json");
 
         Directory.CreateDirectory(_stateDir);
         Directory.CreateDirectory(_workDir);
@@ -290,6 +340,7 @@ internal sealed class BackendHost
 
         _sysProxy = new SystemProxyManager(_sysBackupPath, Log);
         InitializeInfoCard();
+        LoadUnlockResults();
     }
 
     private static string ParseStateDir(string[] args)
@@ -1925,6 +1976,14 @@ internal sealed class BackendHost
                 }
                 break;
 
+            case "unlock_test_all":
+                StartUnlockTests("");
+                break;
+
+            case "unlock_test_item":
+                StartUnlockTests(GetString(root, "key", ""));
+                break;
+
             case "set_autostart":
                 HandleSetAutostart(GetBool(root, "enabled", false));
                 break;
@@ -3554,6 +3613,742 @@ internal sealed class BackendHost
         }
     }
 
+    // ===================== 解锁测试（流媒体 / AI 服务可用性） =====================
+
+    private static readonly (string Key, string Name)[] UnlockTestDefs =
+    {
+        ("bilibili_cn", "哔哩哔哩大陆"),
+        ("bilibili_hk", "哔哩哔哩港澳台"),
+        ("bahamut", "Bahamut Anime"),
+        ("chatgpt_ios", "ChatGPT iOS"),
+        ("chatgpt_web", "ChatGPT Web"),
+        ("disney_plus", "Disney+"),
+        ("gemini", "Gemini"),
+        ("netflix", "Netflix"),
+        ("prime_video", "Prime Video"),
+        ("youtube_premium", "Youtube Premium")
+    };
+
+    private const string UnlockBrowserUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36";
+    private const string DisneyAuthHeader = "Bearer ZGlzbmV5JmJyb3dzZXImMS4wLjA.Cu56AgSfBTDag5NiRA81oLHkDZfu5L3CKadnefEAY84";
+
+    private static List<UnlockItemState> CreateUnlockItems()
+    {
+        var list = new List<UnlockItemState>();
+        foreach (var def in UnlockTestDefs)
+        {
+            list.Add(new UnlockItemState { Key = def.Key, Name = def.Name, Status = "pending" });
+        }
+        return list;
+    }
+
+    private void LoadUnlockResults()
+    {
+        try
+        {
+            if (!File.Exists(_unlockResultsPath)) return;
+            var saved = JsonSerializer.Deserialize<List<UnlockItemState>>(File.ReadAllText(_unlockResultsPath), JsonOptions);
+            if (saved == null) return;
+            lock (_unlockLock)
+            {
+                foreach (var s in saved)
+                {
+                    var item = _unlockItems.FirstOrDefault(i => i.Key == s.Key);
+                    if (item == null) continue;
+                    item.Region = s.Region ?? "";
+                    item.Detail = s.Detail ?? "";
+                    item.CheckedAt = s.CheckedAt ?? "";
+                    item.Status = string.IsNullOrEmpty(s.Status) || s.Status == "testing" ? "pending" : s.Status;
+                }
+                _unlockState = _unlockItems.Any(i => i.Status != "pending") ? "done" : "idle";
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("warning", "读取解锁测试结果失败：" + ex.Message);
+        }
+    }
+
+    private void SaveUnlockResults()
+    {
+        try
+        {
+            List<UnlockItemState> copy;
+            lock (_unlockLock)
+            {
+                copy = _unlockItems.Select(i => new UnlockItemState
+                {
+                    Key = i.Key,
+                    Name = i.Name,
+                    Status = i.Status == "testing" ? "pending" : i.Status,
+                    Region = i.Region,
+                    Detail = i.Detail,
+                    CheckedAt = i.CheckedAt
+                }).ToList();
+            }
+            lock (_unlockSaveLock)
+            {
+                AtomicWrite(_unlockResultsPath, JsonSerializer.Serialize(copy, JsonOptions));
+            }
+        }
+        catch (Exception ex)
+        {
+            Log("warning", "保存解锁测试结果失败：" + ex.Message);
+        }
+    }
+
+    private void StartUnlockTests(string key)
+    {
+        key = key ?? "";
+        List<(string Key, string Name)> targets;
+        lock (_unlockLock)
+        {
+            if (_unlockTesting) return;
+            targets = key.Length == 0
+                ? UnlockTestDefs.ToList()
+                : UnlockTestDefs.Where(t => t.Key == key).ToList();
+            if (targets.Count == 0) return;
+            _unlockTesting = true;
+            _unlockState = "checking";
+            _unlockError = "";
+            foreach (var t in targets)
+            {
+                var item = _unlockItems.FirstOrDefault(i => i.Key == t.Key);
+                if (item != null)
+                {
+                    item.Status = "testing";
+                    item.Detail = "";
+                    item.CheckedAt = "";
+                }
+            }
+        }
+        Log("info", key.Length == 0 ? "开始解锁测试：全部项目。" : "开始解锁测试：单项 " + key);
+        _ = Task.Run(() => RunUnlockTestsAsync(targets));
+    }
+
+    private async Task RunUnlockTestsAsync(List<(string Key, string Name)> targets)
+    {
+        try
+        {
+            using var gate = new SemaphoreSlim(4);
+            var tasks = targets.Select(async t =>
+            {
+                await gate.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    await RunUnlockTestAsync(t.Key, t.Name).ConfigureAwait(false);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            }).ToList();
+            await Task.WhenAll(tasks).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Log("warning", "解锁测试任务异常：" + ex.Message);
+        }
+        finally
+        {
+            lock (_unlockLock)
+            {
+                _unlockTesting = false;
+                _unlockState = "done";
+            }
+            SaveUnlockResults();
+        }
+    }
+
+    private async Task RunUnlockTestAsync(string key, string name)
+    {
+        var result = UnlockTestResult.Failed("未执行");
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                using var client = CreateUnlockHttpClient(allowAutoRedirect: key != "netflix", useCookies: key != "youtube_premium");
+                result = await RunUnlockCheckAsync(key, client, cts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                result = UnlockTestResult.Failed("超时");
+            }
+            catch (HttpRequestException ex)
+            {
+                result = UnlockTestResult.Failed("网络错误");
+                var detail = ex.Message;
+                if (ex.InnerException != null && !string.IsNullOrEmpty(ex.InnerException.Message))
+                {
+                    detail += " / " + ex.InnerException.Message;
+                }
+                Log("warning", "解锁测试 " + name + " 网络错误：" + detail);
+            }
+            catch (Exception ex)
+            {
+                result = UnlockTestResult.Failed("异常");
+                Log("warning", "解锁测试 " + name + " 异常：" + ex.Message);
+            }
+
+            // 节点偶发握手失败时重试一次，避免一次瞬时抖动误报“测试失败”。
+            if (attempt == 0 && result.Status == "failed"
+                && (result.Detail == "网络错误" || result.Detail == "超时" || result.Detail == "异常"))
+            {
+                await Task.Delay(600).ConfigureAwait(false);
+                continue;
+            }
+            break;
+        }
+
+        lock (_unlockLock)
+        {
+            var item = _unlockItems.FirstOrDefault(i => i.Key == key);
+            if (item != null)
+            {
+                item.Status = string.IsNullOrEmpty(result.Status) ? "failed" : result.Status;
+                item.Region = result.Region ?? "";
+                item.Detail = result.Detail ?? "";
+                item.CheckedAt = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+            }
+        }
+        Log("info", "解锁测试完成：" + name + " => " + result.Status + " " + result.Region + " " + result.Detail);
+        SaveUnlockResults();
+    }
+
+    private HttpClient CreateUnlockHttpClient(bool allowAutoRedirect, bool useCookies)
+    {
+        var handler = new HttpClientHandler
+        {
+            AllowAutoRedirect = allowAutoRedirect,
+            AutomaticDecompression = DecompressionMethods.All,
+            UseCookies = useCookies,
+            CookieContainer = new CookieContainer(),
+            UseProxy = true,
+            Proxy = new WebProxy("http://127.0.0.1:" + _settings.MixedPort, false)
+        };
+        var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15) };
+        client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", UnlockBrowserUserAgent);
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
+        client.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
+        return client;
+    }
+
+    private async Task<UnlockTestResult> RunUnlockCheckAsync(string key, HttpClient client, CancellationToken ct)
+    {
+        switch (key)
+        {
+            case "bilibili_cn":
+                return await CheckBilibiliAsync(client, "https://api.bilibili.com/pgc/player/web/playurl?avid=82846771&qn=0&type=&otype=json&ep_id=307247&fourk=1&fnver=0&fnval=16&module=bangumi", ct).ConfigureAwait(false);
+            case "bilibili_hk":
+                return await CheckBilibiliAsync(client, "https://api.bilibili.com/pgc/player/web/playurl?avid=18281381&cid=29892777&qn=0&type=&otype=json&ep_id=183799&fourk=1&fnver=0&fnval=16&module=bangumi", ct).ConfigureAwait(false);
+            case "bahamut":
+                return await CheckBahamutAsync(client, ct).ConfigureAwait(false);
+            case "chatgpt_ios":
+                return await CheckChatGptIosAsync(client, ct).ConfigureAwait(false);
+            case "chatgpt_web":
+                return await CheckChatGptWebAsync(client, ct).ConfigureAwait(false);
+            case "disney_plus":
+                return await CheckDisneyPlusAsync(client, ct).ConfigureAwait(false);
+            case "gemini":
+                return await CheckGeminiAsync(client, ct).ConfigureAwait(false);
+            case "netflix":
+                return await CheckNetflixAsync(client, ct).ConfigureAwait(false);
+            case "prime_video":
+                return await CheckPrimeVideoAsync(client, ct).ConfigureAwait(false);
+            case "youtube_premium":
+                return await CheckYoutubePremiumAsync(client, ct).ConfigureAwait(false);
+            default:
+                return UnlockTestResult.Failed("未知检测项");
+        }
+    }
+
+    private async Task<UnlockTestResult> CheckBilibiliAsync(HttpClient client, string url, CancellationToken ct)
+    {
+        using var res = await client.GetAsync(url, ct).ConfigureAwait(false);
+        var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(body)) return UnlockTestResult.Failed($"HTTP {(int)res.StatusCode}");
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            if (doc.RootElement.TryGetProperty("code", out var codeEl) && codeEl.ValueKind == JsonValueKind.Number)
+            {
+                var code = codeEl.GetInt64();
+                if (code == 0) return UnlockTestResult.Yes();
+                if (code == -10403) return UnlockTestResult.No();
+                return UnlockTestResult.Failed("code " + code);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+        return UnlockTestResult.Failed("响应解析失败");
+    }
+
+    private async Task<UnlockTestResult> CheckBahamutAsync(HttpClient client, CancellationToken ct)
+    {
+        using var deviceRes = await client.GetAsync("https://ani.gamer.com.tw/ajax/getdeviceid.php", ct).ConfigureAwait(false);
+        var deviceText = await deviceRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!deviceRes.IsSuccessStatusCode) return UnlockTestResult.Failed($"HTTP {(int)deviceRes.StatusCode}");
+        var device = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(deviceText);
+            if (doc.RootElement.TryGetProperty("deviceid", out var d) && d.ValueKind == JsonValueKind.String)
+                device = d.GetString() ?? "";
+        }
+        catch (JsonException)
+        {
+        }
+        if (device.Length == 0) return UnlockTestResult.Failed("无法获取 deviceid");
+        using var tokenRes = await client.GetAsync("https://ani.gamer.com.tw/ajax/token.php?adID=89422&sn=37783&device=" + Uri.EscapeDataString(device), ct).ConfigureAwait(false);
+        var tokenText = await tokenRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (tokenText.IndexOf("animeSn", StringComparison.Ordinal) < 0)
+            return UnlockTestResult.No();
+        var region = "";
+        try
+        {
+            using var homeRes = await client.GetAsync("https://ani.gamer.com.tw/", ct).ConfigureAwait(false);
+            if (homeRes.IsSuccessStatusCode)
+            {
+                var home = await homeRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                region = ExtractBetween(home, "data-geo=\"", "\"").ToUpperInvariant();
+            }
+        }
+        catch (HttpRequestException)
+        {
+        }
+        return UnlockTestResult.Yes(region);
+    }
+
+    private async Task<UnlockTestResult> CheckChatGptIosAsync(HttpClient client, CancellationToken ct)
+    {
+        var region = await GetTraceLocationAsync(client, "https://chat.openai.com/cdn-cgi/trace", ct).ConfigureAwait(false);
+        using var res = await client.GetAsync("https://ios.chat.openai.com/", ct).ConfigureAwait(false);
+        var body = (await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).ToLowerInvariant();
+        if (body.Contains("you may be connected to a disallowed isp")) return UnlockTestResult.No("Disallowed ISP").WithRegion(region);
+        if (body.Contains("request is not allowed. please try again later.")) return UnlockTestResult.Yes(region);
+        if (body.Contains("sorry, you have been blocked")) return UnlockTestResult.No("Blocked").WithRegion(region);
+        return UnlockTestResult.Failed($"HTTP {(int)res.StatusCode}").WithRegion(region);
+    }
+
+    private async Task<UnlockTestResult> CheckChatGptWebAsync(HttpClient client, CancellationToken ct)
+    {
+        var region = await GetTraceLocationAsync(client, "https://chat.openai.com/cdn-cgi/trace", ct).ConfigureAwait(false);
+        using var res = await client.GetAsync("https://api.openai.com/compliance/cookie_requirements", ct).ConfigureAwait(false);
+        var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (body.IndexOf("unsupported_country", StringComparison.OrdinalIgnoreCase) >= 0)
+            return UnlockTestResult.No("Unsupported Country/Region").WithRegion(region);
+        if (res.IsSuccessStatusCode) return UnlockTestResult.Yes(region);
+        return UnlockTestResult.Failed($"HTTP {(int)res.StatusCode}").WithRegion(region);
+    }
+
+    private async Task<UnlockTestResult> CheckDisneyPlusAsync(HttpClient client, CancellationToken ct)
+    {
+        using var deviceReq = new HttpRequestMessage(HttpMethod.Post, "https://disney.api.edge.bamgrid.com/devices");
+        deviceReq.Headers.TryAddWithoutValidation("Authorization", DisneyAuthHeader);
+        deviceReq.Content = new StringContent("{\"deviceFamily\":\"browser\",\"applicationRuntime\":\"chrome\",\"deviceProfile\":\"windows\",\"attributes\":{}}", Encoding.UTF8, "application/json");
+        using var deviceRes = await client.SendAsync(deviceReq, ct).ConfigureAwait(false);
+        if (deviceRes.StatusCode == HttpStatusCode.Forbidden) return UnlockTestResult.No("IP 被 Disney+ 禁止");
+        var deviceBody = await deviceRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!deviceRes.IsSuccessStatusCode) return UnlockTestResult.Failed($"设备注册 HTTP {(int)deviceRes.StatusCode}");
+        var assertion = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(deviceBody);
+            if (doc.RootElement.TryGetProperty("assertion", out var a) && a.ValueKind == JsonValueKind.String)
+                assertion = a.GetString() ?? "";
+        }
+        catch (JsonException)
+        {
+        }
+        if (assertion.Length == 0) return UnlockTestResult.Failed("无法提取 assertion");
+
+        using var tokenReq = new HttpRequestMessage(HttpMethod.Post, "https://disney.api.edge.bamgrid.com/token");
+        tokenReq.Headers.TryAddWithoutValidation("Authorization", DisneyAuthHeader);
+        tokenReq.Content = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
+            ["latitude"] = "0",
+            ["longitude"] = "0",
+            ["platform"] = "browser",
+            ["subject_token"] = assertion,
+            ["subject_token_type"] = "urn:bamtech:params:oauth:token-type:device"
+        });
+        using var tokenRes = await client.SendAsync(tokenReq, ct).ConfigureAwait(false);
+        var tokenBody = await tokenRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (tokenRes.StatusCode == HttpStatusCode.Forbidden
+            || tokenBody.IndexOf("forbidden-location", StringComparison.OrdinalIgnoreCase) >= 0
+            || tokenBody.IndexOf("403 ERROR", StringComparison.Ordinal) >= 0)
+        {
+            return UnlockTestResult.No("IP 被 Disney+ 禁止");
+        }
+        var refreshToken = "";
+        try
+        {
+            using var doc = JsonDocument.Parse(tokenBody);
+            if (doc.RootElement.TryGetProperty("refresh_token", out var rt) && rt.ValueKind == JsonValueKind.String)
+                refreshToken = rt.GetString() ?? "";
+        }
+        catch (JsonException)
+        {
+        }
+        if (refreshToken.Length == 0) return UnlockTestResult.Failed($"令牌 HTTP {(int)tokenRes.StatusCode}");
+
+        var unavailable = true;
+        try
+        {
+            using var homeRes = await client.GetAsync("https://disneyplus.com", ct).ConfigureAwait(false);
+            var finalUrl = homeRes.RequestMessage?.RequestUri?.ToString() ?? "";
+            unavailable = finalUrl.IndexOf("preview", StringComparison.OrdinalIgnoreCase) >= 0
+                || finalUrl.IndexOf("unavailable", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+        catch (HttpRequestException)
+        {
+            unavailable = true;
+        }
+
+        var gqlPayload = JsonSerializer.Serialize(new
+        {
+            query = "mutation refreshToken($input: RefreshTokenInput!) { refreshToken(refreshToken: $input) { activeSession { sessionId } } }",
+            variables = new { input = new { refreshToken } }
+        });
+        using var gqlReq = new HttpRequestMessage(HttpMethod.Post, "https://disney.api.edge.bamgrid.com/graph/v1/device/graphql");
+        gqlReq.Headers.TryAddWithoutValidation("Authorization", DisneyAuthHeader);
+        gqlReq.Content = new StringContent(gqlPayload, Encoding.UTF8, "application/json");
+        using var gqlRes = await client.SendAsync(gqlReq, ct).ConfigureAwait(false);
+        var gqlBody = await gqlRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        if (!gqlRes.IsSuccessStatusCode || string.IsNullOrWhiteSpace(gqlBody))
+        {
+            var fallback = await DisneyFallbackAsync(client, ct).ConfigureAwait(false);
+            return fallback ?? UnlockTestResult.Failed($"GraphQL HTTP {(int)gqlRes.StatusCode}");
+        }
+
+        var countryCode = "";
+        bool? inSupported = null;
+        try
+        {
+            using var doc = JsonDocument.Parse(gqlBody);
+            countryCode = FindJsonPropertyString(doc.RootElement, "countryCode");
+            inSupported = FindJsonPropertyBool(doc.RootElement, "inSupportedLocation");
+        }
+        catch (JsonException)
+        {
+            var fallback = await DisneyFallbackAsync(client, ct).ConfigureAwait(false);
+            return fallback ?? UnlockTestResult.Failed("GraphQL 响应解析失败");
+        }
+        if (countryCode.Length == 0)
+        {
+            var fallback = await DisneyFallbackAsync(client, ct).ConfigureAwait(false);
+            return fallback ?? UnlockTestResult.No();
+        }
+        if (countryCode == "JP") return UnlockTestResult.Yes(countryCode);
+        if (unavailable) return UnlockTestResult.No();
+        if (inSupported == true) return UnlockTestResult.Yes(countryCode);
+        if (inSupported == false) return UnlockTestResult.Soon("即将上线", countryCode);
+        return UnlockTestResult.Failed("地区状态未知：" + countryCode);
+    }
+
+    private static async Task<UnlockTestResult?> DisneyFallbackAsync(HttpClient client, CancellationToken ct)
+    {
+        try
+        {
+            var body = await client.GetStringAsync("https://www.disneyplus.com/", ct).ConfigureAwait(false);
+            var region = ExtractQuotedField(body, "region");
+            if (region.Length > 0) return UnlockTestResult.Yes(region.ToUpperInvariant());
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
+        return null;
+    }
+
+    private async Task<UnlockTestResult> CheckGeminiAsync(HttpClient client, CancellationToken ct)
+    {
+        var body = await client.GetStringAsync("https://gemini.google.com", ct).ConfigureAwait(false);
+        const string marker = ",2,1,200,\"";
+        var idx = body.IndexOf(marker, StringComparison.Ordinal);
+        if (idx < 0) return UnlockTestResult.Failed("未找到地区标记");
+        var start = idx + marker.Length;
+        if (body.Length < start + 3) return UnlockTestResult.Failed("地区标记不完整");
+        var code = body.Substring(start, 3);
+        foreach (var c in code)
+        {
+            if (c < 'A' || c > 'Z') return UnlockTestResult.Failed("地区代码异常");
+        }
+        var blocked = code == "CHN" || code == "RUS" || code == "BLR" || code == "CUB" || code == "IRN" || code == "PRK" || code == "SYR";
+        return blocked ? UnlockTestResult.No().WithRegion(code) : UnlockTestResult.Yes(code);
+    }
+
+    private async Task<UnlockTestResult> CheckNetflixAsync(HttpClient client, CancellationToken ct)
+    {
+        try
+        {
+            using var cdnRes = await client.GetAsync("https://api.fast.com/netflix/speedtest/v2?https=true&token=YXNkZmFzZGxmbnNkYWZoYXNkZmhrYWxm&urlCount=5", ct).ConfigureAwait(false);
+            if (cdnRes.StatusCode == HttpStatusCode.Forbidden) return UnlockTestResult.No("IP 被 Netflix 禁止");
+            if (cdnRes.IsSuccessStatusCode)
+            {
+                var cdnBody = await cdnRes.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    using var doc = JsonDocument.Parse(cdnBody);
+                    if (doc.RootElement.TryGetProperty("targets", out var targets) && targets.ValueKind == JsonValueKind.Array && targets.GetArrayLength() > 0
+                        && targets[0].TryGetProperty("location", out var loc) && loc.TryGetProperty("country", out var country)
+                        && country.ValueKind == JsonValueKind.String)
+                    {
+                        var region = country.GetString() ?? "";
+                        if (region.Length > 0) return UnlockTestResult.Yes(region.ToUpperInvariant());
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+            }
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
+
+        // CDN 接口没有给出结论时，用 title 页面状态与重定向区域兜底。
+        using var r1 = await client.GetAsync("https://www.netflix.com/title/81280792", ct).ConfigureAwait(false);
+        using var r2 = await client.GetAsync("https://www.netflix.com/title/70143836", ct).ConfigureAwait(false);
+        var s1 = r1.StatusCode;
+        var s2 = r2.StatusCode;
+        if (s1 == HttpStatusCode.NotFound && s2 == HttpStatusCode.NotFound) return UnlockTestResult.Originals();
+        if (s1 == HttpStatusCode.Forbidden || s2 == HttpStatusCode.Forbidden) return UnlockTestResult.No();
+        if (IsNetflixTitleOk(s1) || IsNetflixTitleOk(s2))
+        {
+            var region = "";
+            try
+            {
+                using var r3 = await client.GetAsync("https://www.netflix.com/title/80018499", ct).ConfigureAwait(false);
+                region = ExtractNetflixRegion(r3.Headers.Location?.ToString() ?? "", "https://www.netflix.com/title/80018499");
+            }
+            catch (HttpRequestException)
+            {
+            }
+            if (region.Length == 0) region = GetCachedExitCountry();
+            return UnlockTestResult.Yes(region.ToUpperInvariant());
+        }
+        return UnlockTestResult.Failed($"HTTP {(int)s1}/{(int)s2}");
+    }
+
+    private static bool IsNetflixTitleOk(HttpStatusCode code)
+    {
+        var n = (int)code;
+        return n == 200 || (n >= 300 && n < 400);
+    }
+
+    private static string ExtractNetflixRegion(string location, string baseUrl)
+    {
+        if (string.IsNullOrEmpty(location)) return "";
+        try
+        {
+            Uri uri = null;
+            if (!Uri.TryCreate(location, UriKind.Absolute, out uri)) uri = new Uri(new Uri(baseUrl), location);
+            var path = uri.AbsolutePath.Trim('/');
+            if (path.Length == 0) return "";
+            var first = path.Split('/')[0];
+            if (first.Length == 0 || first == "title" || first == "api") return "";
+            var code = first.Split('-')[0];
+            return code.Length == 2 ? code.ToUpperInvariant() : "";
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    private string GetCachedExitCountry()
+    {
+        lock (_ipLock)
+        {
+            return _ipInfo.CountryCode ?? "";
+        }
+    }
+
+    private async Task<UnlockTestResult> CheckPrimeVideoAsync(HttpClient client, CancellationToken ct)
+    {
+        var body = await client.GetStringAsync("https://www.primevideo.com", ct).ConfigureAwait(false);
+        if (body.IndexOf("isServiceRestricted", StringComparison.Ordinal) >= 0) return UnlockTestResult.No("服务不可用");
+        var region = ExtractQuotedField(body, "currentTerritory");
+        if (region.Length > 0) return UnlockTestResult.Yes(region.ToUpperInvariant());
+        return UnlockTestResult.Failed("页面解析失败");
+    }
+
+    private async Task<UnlockTestResult> CheckYoutubePremiumAsync(HttpClient client, CancellationToken ct)
+    {
+        using var res = await client.GetAsync("https://www.youtube.com/premium?hl=en", ct).ConfigureAwait(false);
+        var body = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var lower = body.ToLowerInvariant();
+        if (lower.Contains("youtube premium is not available in your country")
+            || lower.Contains("premium is not available in your country")
+            || lower.Contains("premium is not available in your region"))
+        {
+            return UnlockTestResult.No();
+        }
+        var region = "";
+        foreach (var key in new[] { "GL", "countryCode", "country_code" })
+        {
+            var v = ExtractQuotedField(body, key);
+            if (v.Length > 0)
+            {
+                region = v;
+                break;
+            }
+        }
+        if (region.Length == 0) region = ExtractYoutubeCountryCode(body);
+        region = region.ToUpperInvariant();
+        if (res.IsSuccessStatusCode
+            && (lower.Contains("youtube premium") || lower.Contains("ad-free") || lower.Contains("\"browseid\":\"spunlimited\"")))
+        {
+            return UnlockTestResult.Yes(region);
+        }
+        return UnlockTestResult.Failed($"HTTP {(int)res.StatusCode}");
+    }
+
+    private static async Task<string> GetTraceLocationAsync(HttpClient client, string url, CancellationToken ct)
+    {
+        try
+        {
+            var text = await client.GetStringAsync(url, ct).ConfigureAwait(false);
+            foreach (var raw in text.Split('\n'))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith("loc=", StringComparison.Ordinal))
+                {
+                    return line.Substring(4).Trim().ToUpperInvariant();
+                }
+            }
+        }
+        catch (HttpRequestException)
+        {
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+        }
+        return "";
+    }
+
+    private static string ExtractBetween(string text, string start, string end)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var i = text.IndexOf(start, StringComparison.Ordinal);
+        if (i < 0) return "";
+        i += start.Length;
+        var j = text.IndexOf(end, i, StringComparison.Ordinal);
+        if (j < 0) return "";
+        return text.Substring(i, j - i).Trim();
+    }
+
+    private static string ExtractQuotedField(string text, string key)
+    {
+        if (string.IsNullOrEmpty(text)) return "";
+        var marker = "\"" + key + "\"";
+        var idx = text.IndexOf(marker, StringComparison.Ordinal);
+        while (idx >= 0)
+        {
+            var colon = text.IndexOf(':', idx + marker.Length);
+            if (colon < 0) return "";
+            var i = colon + 1;
+            while (i < text.Length && char.IsWhiteSpace(text[i])) i++;
+            if (i < text.Length && text[i] == '"')
+            {
+                i++;
+                var end = text.IndexOf('"', i);
+                if (end > i) return text.Substring(i, end - i);
+            }
+            idx = text.IndexOf(marker, idx + marker.Length, StringComparison.Ordinal);
+        }
+        return "";
+    }
+
+    private static string ExtractYoutubeCountryCode(string body)
+    {
+        var idx = body.IndexOf("id=\"country-code\"", StringComparison.Ordinal);
+        if (idx < 0) idx = body.IndexOf("id='country-code'", StringComparison.Ordinal);
+        if (idx < 0) return "";
+        var gt = body.IndexOf('>', idx);
+        if (gt < 0) return "";
+        var lt = body.IndexOf('<', gt + 1);
+        if (lt < 0) return "";
+        return body.Substring(gt + 1, lt - gt - 1).Trim();
+    }
+
+    private static string FindJsonPropertyString(JsonElement element, string propertyName)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.NameEquals(propertyName) && prop.Value.ValueKind == JsonValueKind.String)
+                    return prop.Value.GetString() ?? "";
+                var found = FindJsonPropertyString(prop.Value, propertyName);
+                if (found.Length > 0) return found;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                var found = FindJsonPropertyString(item, propertyName);
+                if (found.Length > 0) return found;
+            }
+        }
+        return "";
+    }
+
+    private static bool? FindJsonPropertyBool(JsonElement element, string propertyName)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in element.EnumerateObject())
+            {
+                if (prop.NameEquals(propertyName) && (prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False))
+                    return prop.Value.GetBoolean();
+                var found = FindJsonPropertyBool(prop.Value, propertyName);
+                if (found.HasValue) return found;
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                var found = FindJsonPropertyBool(item, propertyName);
+                if (found.HasValue) return found;
+            }
+        }
+        return null;
+    }
+
+    private object BuildUnlockSnapshot()
+    {
+        lock (_unlockLock)
+        {
+            return new
+            {
+                state = _unlockState,
+                checking = _unlockTesting,
+                error = _unlockError,
+                items = _unlockItems.Select(i => new
+                {
+                    key = i.Key,
+                    name = i.Name,
+                    status = i.Status,
+                    region = i.Region,
+                    detail = i.Detail,
+                    checked_at = i.CheckedAt
+                }).ToArray()
+            };
+        }
+    }
+
     private void WriteState()
     {
         try
@@ -3642,6 +4437,7 @@ internal sealed class BackendHost
                 ip_info = BuildIpInfoSnapshot(),
                 system_info = BuildSystemInfoSnapshot(),
                 purity = BuildPuritySnapshot(),
+                unlock = BuildUnlockSnapshot(),
                 logs = logSnapshot
             };
 

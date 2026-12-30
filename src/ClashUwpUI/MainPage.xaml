@@ -86,6 +86,11 @@
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE8FD;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Name="TestNavItem" Content="测试" Tag="test">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE9D9;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Name="LogsNavItem" Content="日志" Tag="logs">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE7C3;"/>

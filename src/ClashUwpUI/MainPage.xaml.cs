@@ -105,6 +105,9 @@ namespace ClashUwpUI
                 case "rules":
                     pageType = typeof(RulesPage);
                     break;
+                case "test":
+                    pageType = typeof(UnlockTestPage);
+                    break;
                 case "settings":
                     pageType = typeof(AppSettingsPage);
                     break;

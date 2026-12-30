@@ -132,6 +132,7 @@
     <Compile Include="ViewModels\ProxyNodeViewModel.cs" />
     <Compile Include="ViewModels\ListItemViewModels.cs" />
     <Compile Include="ViewModels\MainViewModel.cs" />
+    <Compile Include="ViewModels\UnlockItemViewModel.cs" />
     <Compile Include="Controls\SettingRow.xaml.cs">
       <DependentUpon>SettingRow.xaml</DependentUpon>
     </Compile>
@@ -165,6 +166,9 @@
     </Compile>
     <Compile Include="Pages\AboutPage.xaml.cs">
       <DependentUpon>AboutPage.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Pages\UnlockTestPage.xaml.cs">
+      <DependentUpon>UnlockTestPage.xaml</DependentUpon>
     </Compile>
   </ItemGroup>
 
@@ -218,6 +222,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Pages\AboutPage.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Pages\UnlockTestPage.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>
