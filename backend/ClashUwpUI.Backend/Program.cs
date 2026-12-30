@@ -194,7 +194,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.9.1";
+    private const string AppVersion = "1.9.2";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -2043,6 +2043,15 @@ internal sealed class BackendHost
                 _settings.QuickToolsHidden = GetBool(root, "hidden", true);
                 SaveSettings();
                 Log("info", _settings.QuickToolsHidden ? "已从设置页隐藏“快捷工具”入口。" : "已恢复设置页“快捷工具”入口。");
+                break;
+
+            case "dismiss_quick_tools_notice":
+                if (!_settings.QuickToolsNoticeDismissed)
+                {
+                    _settings.QuickToolsNoticeDismissed = true;
+                    SaveSettings();
+                    Log("info", "已记住“不再提示”Steam++ 入口说明。");
+                }
                 break;
 
             case "import_profile_url":
@@ -4405,6 +4414,7 @@ internal sealed class BackendHost
                 mode = _settings.Mode,
                 system_proxy_enabled = _settings.SystemProxyEnabled,
                 quick_tools_hidden = _settings.QuickToolsHidden,
+                quick_tools_notice_dismissed = _settings.QuickToolsNoticeDismissed,
                 tun_phase = _tunPhase,
                 tun_error = _tunError,
                 settings = new

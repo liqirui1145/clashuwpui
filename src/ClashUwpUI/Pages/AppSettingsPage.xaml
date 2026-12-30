@@ -244,7 +244,6 @@
                         <controls:SettingRow
                             Title="Steam++（Watt Toolkit）"
                             Description="快捷启动本机已安装的 Steam++ / Watt Toolkit（支持商店版与桌面版）；未检测到安装时自动打开官网 steampp.net 下载页。"
-                            Description2="本入口存在的目的是为了给那些订阅速率实在太糟糕的人设置的，这种情况下一般连人机验证平台和GitHub都打不开，这里面可以加速GitHub等网站（X、谷歌系、Meta系、Telegram等的不支持）。不要说我是再给Steam++打广告了，Steam++本身也是开源软件，我赚什么？！你要是有什么“第三方入口洁癖”的，还请自觉卸载本软件去用其他Clash分支，我这里真容不下你这尊大佛！！！&#x0a;&#x0a;Ps：你要是有一点代码能力的可以自行删除此框，让AI Agent帮你删掉也行：）"
                             Glyph="&#xE768;">
                             <controls:SettingRow.SettingContent>
                                 <StackPanel Orientation="Horizontal" Spacing="8">

@@ -52,6 +52,8 @@ namespace ClashUwpUI.ViewModels
         private int _selectedModeIndex;
         private bool _systemProxyEnabled;
         private bool _quickToolsHidden;
+        private bool _quickToolsNoticeDismissed;
+        private bool _quickToolsNoticeDismissRequested;
         private string _tunPhase = "";
         private string _tunError = "";
         private bool _unlockChecking;
@@ -114,7 +116,7 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.9.1";
+        private string _appVersionShort = "v1.9.2";
 
         // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
         private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
@@ -863,9 +865,17 @@ namespace ClashUwpUI.ViewModels
 
         private void ApplyQuickTools(BackendState state)
         {
-            if (_quickToolsHidden == state.QuickToolsHidden) return;
-            _quickToolsHidden = state.QuickToolsHidden;
-            OnPropertyChanged(nameof(QuickToolsVisibility));
+            var noticeDismissed = state.QuickToolsNoticeDismissed || _quickToolsNoticeDismissRequested;
+            if (_quickToolsNoticeDismissed != noticeDismissed)
+            {
+                _quickToolsNoticeDismissed = noticeDismissed;
+                OnPropertyChanged(nameof(QuickToolsNoticeDismissed));
+            }
+            if (_quickToolsHidden != state.QuickToolsHidden)
+            {
+                _quickToolsHidden = state.QuickToolsHidden;
+                OnPropertyChanged(nameof(QuickToolsVisibility));
+            }
         }
 
         private void ApplyTunStatus(BackendState state)
@@ -1005,7 +1015,7 @@ namespace ClashUwpUI.ViewModels
             OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
             RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
             AutostartEnabled = sys.Autostart;
-                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.9.1" : "v" + sys.AppVersion;
+                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.9.2" : "v" + sys.AppVersion;
         }
 
         private static string FormatCoreDisplayVersion(string raw)
@@ -1375,6 +1385,15 @@ namespace ClashUwpUI.ViewModels
         }
 
         public Visibility QuickToolsVisibility => _quickToolsHidden ? Visibility.Collapsed : Visibility.Visible;
+        public bool QuickToolsNoticeDismissed => _quickToolsNoticeDismissed || _quickToolsNoticeDismissRequested;
+
+        public async void DismissQuickToolsNotice()
+        {
+            _quickToolsNoticeDismissRequested = true;
+            OnPropertyChanged(nameof(QuickToolsNoticeDismissed));
+            AppendUiLog("已选择“不再提示”Steam++ 入口说明。");
+            await SendCommandAsync(CreateCommand("dismiss_quick_tools_notice"));
+        }
 
         public string UnlockTestAllText => _unlockChecking ? "测试中…" : "测试全部";
         public bool UnlockCanTestAll => IsBackendRunning && !_unlockChecking;

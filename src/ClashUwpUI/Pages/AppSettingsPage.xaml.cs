@@ -1,18 +1,117 @@
+using System;
+using System.Threading.Tasks;
 using ClashUwpUI.ViewModels;
+using Windows.Storage;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Navigation;
 
 namespace ClashUwpUI.Pages
 {
     /// <summary>应用设置页：把真实内核配置写入 MainViewModel 并发送到后台宿主。</summary>
     public sealed partial class AppSettingsPage : Page
     {
+        private const string NoticeDismissedKey = "QuickToolsNoticeDismissed";
+
+        private const string QuickToolsNoticeText =
+            "本入口存在的目的是为了给那些订阅速率实在太糟糕的人设置的，这种情况下一般连人机验证平台和GitHub都打不开，这里面可以加速GitHub等网站（X、谷歌系、Meta系、Telegram等的不支持）。不要说我是再给Steam++打广告了，Steam++本身也是开源软件，我赚什么？！你要是有什么“第三方入口洁癖”的，还请自觉卸载本软件去用其他Clash分支，我这里真容不下你这尊大佛！！！\n\nPs：你要是有一点代码能力的可以自行删除此框，让AI Agent帮你删掉也行：）";
+
+        private bool _noticeShowing;
+
         public AppSettingsPage()
         {
             InitializeComponent();
         }
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
+
+        protected override void OnNavigatedTo(NavigationEventArgs e)
+        {
+            base.OnNavigatedTo(e);
+            Loaded -= OnLoadedShowNotice;
+            Loaded += OnLoadedShowNotice;
+        }
+
+        private async void OnLoadedShowNotice(object sender, RoutedEventArgs e)
+        {
+            Loaded -= OnLoadedShowNotice;
+            await ShowQuickToolsNoticeIfNeededAsync();
+        }
+
+        private async Task ShowQuickToolsNoticeIfNeededAsync()
+        {
+            if (_noticeShowing || IsQuickToolsNoticeDismissed())
+            {
+                return;
+            }
+
+            _noticeShowing = true;
+            try
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = "提示",
+                    Content = new TextBlock
+                    {
+                        Text = QuickToolsNoticeText,
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    CloseButtonText = "不再提示",
+                    DefaultButton = ContentDialogButton.Close
+                };
+                dialog.CloseButtonClick += (s, args) =>
+                {
+                    RememberNoticeDismissed();
+                    ViewModel.DismissQuickToolsNotice();
+                };
+                await dialog.ShowAsync();
+            }
+            catch
+            {
+                // 页面切换或已有其他弹窗时忽略；下次进入设置会再次尝试。
+            }
+            finally
+            {
+                _noticeShowing = false;
+            }
+        }
+
+        private bool IsQuickToolsNoticeDismissed()
+        {
+            if (ViewModel.QuickToolsNoticeDismissed)
+            {
+                return true;
+            }
+
+            try
+            {
+                var container = ApplicationData.Current.LocalSettings;
+                if (container.Values.ContainsKey(NoticeDismissedKey))
+                {
+                    var value = container.Values[NoticeDismissedKey];
+                    if (value is bool dismissed && dismissed)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
+
+        private void RememberNoticeDismissed()
+        {
+            try
+            {
+                ApplicationData.Current.LocalSettings.Values[NoticeDismissedKey] = true;
+            }
+            catch
+            {
+            }
+        }
 
         private void SettingToggle_Toggled(object sender, RoutedEventArgs e)
         {

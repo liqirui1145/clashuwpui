@@ -18,6 +18,7 @@ namespace ClashUwpUI.Services
         public string Mode { get; set; } = "rule";
         public bool SystemProxyEnabled { get; set; }
         public bool QuickToolsHidden { get; set; }
+        public bool QuickToolsNoticeDismissed { get; set; }
         public string TunPhase { get; set; } = "";
         public string TunError { get; set; } = "";
         public bool TunEnabled { get; set; }
@@ -83,6 +84,7 @@ namespace ClashUwpUI.Services
                 result.Mode = Str(root, "mode", "rule").ToLowerInvariant();
                 result.SystemProxyEnabled = Bool(root, "system_proxy_enabled", false);
                 result.QuickToolsHidden = Bool(root, "quick_tools_hidden", false);
+                result.QuickToolsNoticeDismissed = Bool(root, "quick_tools_notice_dismissed", false);
                 result.TunPhase = Str(root, "tun_phase", "");
                 result.TunError = Str(root, "tun_error", "");
                 result.ActiveProfileId = Str(root, "active_profile_id", "");
