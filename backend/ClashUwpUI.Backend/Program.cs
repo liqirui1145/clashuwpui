@@ -154,7 +154,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.7.7";
+    private const string AppVersion = "1.8.2";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -198,6 +198,8 @@ internal sealed class BackendHost
     private bool _watchdogEnabled;
     private bool _suspensionNoticeLogged;
     private bool _runningTun;
+    private string _tunPhase = "disabled";
+    private string _tunError = "";
     private bool _tunAdapterSeen;
     private DateTime _tunAdapterMissingSinceUtc = DateTime.MinValue;
     private DateTime _lastTunHealthCheckUtc = DateTime.MinValue;
@@ -511,15 +513,29 @@ internal sealed class BackendHost
 
         _core = null;
         _runningTun = false;
+        if (!_settings.TunEnabled)
+        {
+            _tunPhase = "disabled";
+            _tunError = "";
+        }
+        if (_isElevated)
+        {
+            RemoveStaleTunAdapterIfAny();
+        }
         _sysProxy.RestoreQuietly();
     }
 
     private const string TunDeviceName = "ClashUwpUI";
 
     /// <summary>
-    /// TUN 运行期自检：wintun 适配器创建后偶尔会因驱动/系统原因消失，而 mihomo 进程仍在运行，
-    /// 此时流量会静默绕过 TUN。连续 6 秒看不到处于 Up 状态的 TUN 适配器时重启内核恢复。
-    /// 仅在适配器成功出现过（_tunAdapterSeen）之后才判定丢失，避免 TUN 启动失败时反复重启。
+    /// TUN 运行期自检（控制面状态机）：
+    /// 1) 内核启动后等待 TUN 网卡真正 Up：实测新提权后台的首次 Wintun 创建可能静默失败（mihomo 日志有
+    ///    "Tun adapter listening" 但系统里没有 Up 的网卡），重启一次内核即可在约 1 秒内就绪；因此首次尝试
+    ///    6 秒内未就绪就立即重启一次。之后每次尝试给 20 秒窗口（大于 sing-tun 自身约 15 秒的残留重试周期，
+    ///    避免在创建/重试过程中杀掉内核反而留下幽灵设备）；
+    /// 2) 网卡成功出现后若丢失超过 6 秒则重启内核恢复；
+    /// 3) 每次启用最多自动恢复 3 次，超过后进入 error 并给出明确原因；关闭 TUN 会重置计数。
+    /// 同时把阶段与错误写入状态快照，供界面/诊断使用。
     /// </summary>
     private void CheckTunAdapterHealth()
     {
@@ -533,6 +549,15 @@ internal sealed class BackendHost
             _tunAdapterSeen = false;
             _tunAdapterPresentSinceUtc = DateTime.MinValue;
             _tunAdapterMissingSinceUtc = DateTime.MinValue;
+            if (!_settings.TunEnabled)
+            {
+                _tunPhase = "disabled";
+                _tunError = "";
+            }
+            else if (!_isElevated)
+            {
+                _tunPhase = "elevating";
+            }
             return;
         }
 
@@ -562,6 +587,11 @@ internal sealed class BackendHost
             {
                 _tunAdapterSeen = true;
                 _tunAdapterPresentSinceUtc = now;
+                _tunAdapterMissingSinceUtc = DateTime.MinValue;
+                _tunPhase = "active";
+                _tunError = "";
+                var waited = Math.Max(0, (now - _tunExpectedSinceUtc).TotalSeconds);
+                Log("info", $"TUN 网卡 {TunDeviceName} 已就绪（Up），启动耗时 {waited:0.0} 秒。");
             }
             else if (now - _tunAdapterPresentSinceUtc > TimeSpan.FromSeconds(60))
             {
@@ -578,6 +608,9 @@ internal sealed class BackendHost
             if (_tunAdapterMissingSinceUtc == DateTime.MinValue)
             {
                 _tunAdapterMissingSinceUtc = now;
+                _tunPhase = "recovering";
+                _tunError = $"TUN 网卡 {TunDeviceName} 丢失";
+                Log("warning", $"TUN 网卡 {TunDeviceName} 已消失（内核仍在运行），观察中…");
                 return;
             }
             if (now - _tunAdapterMissingSinceUtc <= TimeSpan.FromSeconds(6))
@@ -588,15 +621,26 @@ internal sealed class BackendHost
         }
         else
         {
-            if (now - _tunExpectedSinceUtc <= TimeSpan.FromSeconds(9))
+            var waitSeconds = _tunAutoRecoverAttempts == 0 ? 6 : 20;
+            if (now - _tunExpectedSinceUtc <= TimeSpan.FromSeconds(waitSeconds))
             {
+                if (_tunPhase == "starting")
+                {
+                    _tunPhase = "waiting";
+                }
                 return;
             }
-            reason = $"TUN 网卡 {TunDeviceName} 未在预期时间内出现";
+            reason = $"TUN 网卡 {TunDeviceName} 在 {waitSeconds} 秒内未就绪";
         }
 
         if (_tunAutoRecoverAttempts >= 3)
         {
+            if (_tunPhase != "error")
+            {
+                _tunPhase = "error";
+                _tunError = reason + "，已自动恢复 3 次仍未成功";
+                Log("error", $"TUN 启动失败：{_tunError}。");
+            }
             return;
         }
 
@@ -604,7 +648,9 @@ internal sealed class BackendHost
         _tunAdapterSeen = false;
         _tunAdapterPresentSinceUtc = DateTime.MinValue;
         _tunAdapterMissingSinceUtc = DateTime.MinValue;
-        Log("warning", $"检测到{reason}，正在重启内核以尝试恢复（自动恢复第 {_tunAutoRecoverAttempts}/3 次）。");
+        _tunPhase = "recovering";
+        _tunError = reason;
+        Log("warning", $"检测到{reason}，正在清理残留设备并重启内核（自动恢复第 {_tunAutoRecoverAttempts}/3 次）。");
         RequestRestart("TUN 网卡异常自动恢复。");
     }
 
@@ -625,57 +671,150 @@ internal sealed class BackendHost
         {
         }
 
-        // 给 sing-tun 一点时间完成适配器移除与路由回收。
-        await Task.Delay(600);
+        // 等 sing-tun 完成适配器移除与路由回收后再返回；避免在设备仍存在时强杀内核留下幽灵设备。
+        await Task.Delay(300);
+        for (var i = 0; i < 12; i++)
+        {
+            bool stillThere;
+            try
+            {
+                stillThere = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
+                    .Any(n => n.Name != null && n.Name.StartsWith(TunDeviceName, StringComparison.OrdinalIgnoreCase));
+            }
+            catch
+            {
+                stillThere = false;
+            }
+            if (!stillThere)
+            {
+                break;
+            }
+            await Task.Delay(200);
+        }
         _runningTun = false;
+        if (!_settings.TunEnabled)
+        {
+            _tunPhase = "disabled";
+            _tunError = "";
+        }
     }
 
-    /// <summary>清理上一次异常终止（崩溃、强杀）可能残留的本应用专属 TUN 适配器。</summary>
+    /// <summary>
+    /// 清理残留/幽灵（CM_PROB_PHANTOM）的 ClashUwpUI Wintun 设备。
+    /// 实测：强制结束带 TUN 的 mihomo 后，PnP 设备会残留为 CM_PROB_PHANTOM（NetAdapter 已消失），
+    /// Remove-PnpDevice 删不掉它，必须按 PnP instanceId 调用 pnputil /remove-device；否则下一次
+    /// mihomo 创建 TUN 会先失败并等约 15 秒才自动重试成功（旧版 9 秒看门狗会在重试前杀掉内核，
+    /// 于是永远失败并继续制造幽灵设备）。
+    /// Wintun 设备的 FriendlyName 固定是 "Meta Tunnel"，不能按 FriendlyName 匹配；这里通过
+    /// 网络连接注册表 Connection\Name（= ClashUwpUI）识别属于本应用的设备（幽灵设备同样保留该键）。
+    /// </summary>
     private void RemoveStaleTunAdapterIfAny()
     {
+        if (!_isElevated)
+        {
+            return;
+        }
+
         try
         {
-            bool present = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                .Any(n => n.Name != null && n.Name.StartsWith(TunDeviceName, StringComparison.OrdinalIgnoreCase));
-            if (!present)
+            var scriptPath = Path.Combine(_stateDir, "tun-cleanup.ps1");
+            var script = string.Join("\n", new[]
             {
-                return;
-            }
+                "$ErrorActionPreference = 'SilentlyContinue'",
+                "$key = 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}'",
+                "$devs = @(Get-PnpDevice -Class Net | Where-Object { $_.InstanceId -like 'SWD\\WINTUN\\*' })",
+                "$ours = @()",
+                "foreach ($d in $devs) {",
+                "    $g = $d.InstanceId.Substring($d.InstanceId.LastIndexOf('{'))",
+                "    $n = (Get-ItemProperty (Join-Path $key ($g + '\\Connection')) -Name Name).Name",
+                "    if ($n -like '" + TunDeviceName + "*') { $ours += $d; Write-Output ('found|' + $d.InstanceId + '|' + $d.Status + '|' + $d.Problem + '|' + $n) }",
+                "}",
+                "if ($ours.Count -eq 0) { Write-Output 'none'; exit 0 }",
+                "foreach ($d in $ours) {",
+                "    & pnputil.exe /remove-device $d.InstanceId *> $null",
+                "    Write-Output ('removed|' + $d.InstanceId + '|' + $LASTEXITCODE)",
+                "}",
+                "$left = @()",
+                "for ($i = 0; $i -lt 20; $i++) {",
+                "    Start-Sleep -Milliseconds 300",
+                "    $left = @(Get-PnpDevice -Class Net | Where-Object { $_.InstanceId -like 'SWD\\WINTUN\\*' } | Where-Object {",
+                "        $g = $_.InstanceId.Substring($_.InstanceId.LastIndexOf('{'))",
+                "        $n = (Get-ItemProperty (Join-Path $key ($g + '\\Connection')) -Name Name).Name",
+                "        $n -like '" + TunDeviceName + "*'",
+                "    })",
+                "    if ($left.Count -eq 0) { break }",
+                "}",
+                "Write-Output ('remaining|' + $left.Count)"
+            });
+            File.WriteAllText(scriptPath, script, new UTF8Encoding(false));
 
-            Log("warning", $"检测到残留的 {TunDeviceName} 适配器，正在清理…");
-            // 注意：wintun 网卡的 PnP FriendlyName 是 "Meta Tunnel" 而不是设备名，
-            // 旧逻辑按 FriendlyName -like 'ClashUwpUI*' 找不到任何设备，清理实际不会发生；
-            // 这里改为按网络适配器名/别名（ClashUwpUI）取 PnPDeviceID 再按 InstanceId 删除，
-            // 这样处于 CM_PROB_FAILED_ADD 错误态的残留设备也能被清掉。
-            string script =
-                "$ErrorActionPreference='SilentlyContinue'; " +
-                "Get-NetAdapter -IncludeHidden | Where-Object { ($_.Name -like '" + TunDeviceName + "*') -or ($_.InterfaceAlias -like '" + TunDeviceName + "*') } | ForEach-Object { $id = $_.PnPDeviceID; if ($id) { Remove-PnpDevice -InstanceId $id -Confirm:$false -ErrorAction SilentlyContinue } }; " +
-                "Get-PnpDevice -Class Net | Where-Object { $_.FriendlyName -like '" + TunDeviceName + "*' } | Remove-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue";
             var psi = new ProcessStartInfo
             {
                 FileName = "powershell.exe",
-                Arguments = "-NoProfile -WindowStyle Hidden -Command \"" + script + "\"",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"",
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
                 WindowStyle = ProcessWindowStyle.Hidden
             };
             using var p = Process.Start(psi);
-            p?.WaitForExit(10000);
-            Thread.Sleep(600);
-            bool still = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
-                .Any(n => n.Name != null && n.Name.StartsWith(TunDeviceName, StringComparison.OrdinalIgnoreCase));
-            if (still)
+            if (p == null)
             {
-                Log("warning", $"残留的 {TunDeviceName} 适配器未能完全清理，启动内核时可能影响 TUN。");
+                return;
             }
-            else
+            string stdout = p.StandardOutput.ReadToEnd();
+            string stderr = p.StandardError.ReadToEnd();
+            if (!p.WaitForExit(25000))
             {
-                Log("info", $"残留的 {TunDeviceName} 适配器已清理。");
+                try { p.Kill(); } catch { }
+                Log("warning", "清理残留 Wintun 设备超时。");
+                return;
+            }
+
+            int found = 0, removed = 0, remaining = 0;
+            foreach (var raw in stdout.Split('\n'))
+            {
+                var line = raw.Trim();
+                if (line.StartsWith("found|", StringComparison.Ordinal))
+                {
+                    found++;
+                    Log("warning", "检测到残留 Wintun 设备：" + line.Substring(6));
+                }
+                else if (line.StartsWith("removed|", StringComparison.Ordinal))
+                {
+                    removed++;
+                    var parts = line.Split('|');
+                    Log("info", $"已清理残留 Wintun 设备：{parts[1]}（pnputil 退出码 {(parts.Length > 2 ? parts[2] : "?")}）。");
+                }
+                else if (line.StartsWith("remaining|", StringComparison.Ordinal))
+                {
+                    int.TryParse(line.Substring(10), out remaining);
+                }
+            }
+
+            if (found > 0)
+            {
+                if (remaining > 0)
+                {
+                    Log("warning", $"仍有 {remaining} 个残留 Wintun 设备未能清理（已清理 {removed} 个）。");
+                }
+                else
+                {
+                    Log("info", $"残留 Wintun 设备已全部清理（{removed} 个）。");
+                }
+            }
+            else if (stdout.Trim().Length == 0 && stderr.Trim().Length > 0)
+            {
+                var err = stderr.Trim();
+                Log("warning", "清理残留 Wintun 设备脚本无输出：" + err.Substring(0, Math.Min(200, err.Length)));
             }
         }
         catch (Exception ex)
         {
-            Log("warning", "清理残留 TUN 适配器失败：" + ex.Message);
+            Log("warning", "清理残留 Wintun 设备失败：" + ex.Message);
         }
     }
 
@@ -1164,6 +1303,8 @@ internal sealed class BackendHost
         _tunAdapterMissingSinceUtc = DateTime.MinValue;
         _tunAdapterPresentSinceUtc = DateTime.MinValue;
         _tunExpectedSinceUtc = DateTime.UtcNow;
+        _tunPhase = _settings.TunEnabled ? "starting" : "disabled";
+        _tunError = "";
 
         if (!File.Exists(_mihomoPath))
         {
@@ -1180,10 +1321,13 @@ internal sealed class BackendHost
             AtomicWrite(Path.Combine(_workDir, "config.yaml"), configYaml);
             CopyGeoData();
 
-            if (_settings.TunEnabled && _isElevated)
+            if (_isElevated)
             {
+                // 不论 TUN 当前是否开启都清一次：开启时避免残留导致创建失败，关闭时把上次残留/幽灵设备清掉。
                 RemoveStaleTunAdapterIfAny();
             }
+            // 等待窗口从真正启动内核时开始计算（清理残留设备可能耗时数秒）。
+            _tunExpectedSinceUtc = DateTime.UtcNow;
 
             var psi = new ProcessStartInfo
             {
@@ -1262,6 +1406,16 @@ internal sealed class BackendHost
             _status = "running";
             _error = "";
             _runningTun = _settings.TunEnabled;
+            if (_runningTun)
+            {
+                _tunPhase = "starting";
+                _tunError = "";
+            }
+            else
+            {
+                _tunPhase = _settings.TunEnabled ? "elevating" : "disabled";
+                _tunError = "";
+            }
             Log("info", $"Mihomo 内核已启动：{_coreVersion}（PID {proc.Id}，混合端口 {_settings.MixedPort}，控制器 127.0.0.1:{_settings.ControllerPort}）");
 
             if (!await PatchModeAsync(_settings.Mode))
@@ -3456,6 +3610,8 @@ internal sealed class BackendHost
                 mode = _settings.Mode,
                 system_proxy_enabled = _settings.SystemProxyEnabled,
                 quick_tools_hidden = _settings.QuickToolsHidden,
+                tun_phase = _tunPhase,
+                tun_error = _tunError,
                 settings = new
                 {
                     mixed_port = _settings.MixedPort,
