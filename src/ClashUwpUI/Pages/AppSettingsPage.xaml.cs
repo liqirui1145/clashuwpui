@@ -163,6 +163,16 @@ namespace ClashUwpUI.Pages
             ViewModel.RequestRestartCore();
         }
 
+        private void SaveNodeCheck_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.RequestSaveNodeCheck();
+        }
+
+        private void NodeCheckNow_Click(object sender, RoutedEventArgs e)
+        {
+            ViewModel.RequestNodeCheckNow();
+        }
+
         private void LaunchSteamPp_Click(object sender, RoutedEventArgs e)
         {
             ViewModel.LaunchSteamPp();

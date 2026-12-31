@@ -28,6 +28,7 @@ namespace ClashUwpUI.Services
         public BackendSystemInfo System { get; } = new BackendSystemInfo();
         public BackendPurity Purity { get; } = new BackendPurity();
         public BackendUnlock Unlock { get; } = new BackendUnlock();
+        public BackendNodeCheck NodeCheck { get; } = new BackendNodeCheck();
 
         public int MixedPort { get; set; } = 17890;
         public int ControllerPort { get; set; } = 19090;
@@ -188,6 +189,23 @@ namespace ClashUwpUI.Services
                             CheckedAt = Str(o, "checked_at", "")
                         });
                     }
+                }
+
+                var nodeCheck = Obj(root, "node_check");
+                if (nodeCheck != null)
+                {
+                    result.NodeCheck.Enabled = Bool(nodeCheck, "enabled", true);
+                    result.NodeCheck.IntervalMinutes = Int(nodeCheck, "interval_minutes", 10);
+                    result.NodeCheck.Url = Str(nodeCheck, "url", "http://www.gstatic.com/generate_204");
+                    result.NodeCheck.State = Str(nodeCheck, "state", "idle");
+                    result.NodeCheck.Message = Str(nodeCheck, "message", "");
+                    result.NodeCheck.LastCheckAt = Str(nodeCheck, "last_check_at", "");
+                    result.NodeCheck.Group = Str(nodeCheck, "group", "");
+                    result.NodeCheck.CurrentNode = Str(nodeCheck, "current_node", "");
+                    result.NodeCheck.CurrentDelay = Int(nodeCheck, "current_delay", -1);
+                    result.NodeCheck.CurrentOk = Bool(nodeCheck, "current_ok", true);
+                    result.NodeCheck.BestNode = Str(nodeCheck, "best_node", "");
+                    result.NodeCheck.BestDelay = Int(nodeCheck, "best_delay", -1);
                 }
 
                 foreach (var item in Arr(root, "profiles"))
@@ -509,5 +527,21 @@ namespace ClashUwpUI.Services
         public string Region { get; set; } = "";
         public string Detail { get; set; } = "";
         public string CheckedAt { get; set; } = "";
+    }
+
+    public sealed class BackendNodeCheck
+    {
+        public bool Enabled { get; set; } = true;
+        public int IntervalMinutes { get; set; } = 10;
+        public string Url { get; set; } = "http://www.gstatic.com/generate_204";
+        public string State { get; set; } = "idle";
+        public string Message { get; set; } = "";
+        public string LastCheckAt { get; set; } = "";
+        public string Group { get; set; } = "";
+        public string CurrentNode { get; set; } = "";
+        public int CurrentDelay { get; set; } = -1;
+        public bool CurrentOk { get; set; } = true;
+        public string BestNode { get; set; } = "";
+        public int BestDelay { get; set; } = -1;
     }
 }

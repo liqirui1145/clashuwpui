@@ -26,6 +26,9 @@ internal sealed class TrayIcon : IDisposable
     private const uint NIF_MESSAGE = 0x01;
     private const uint NIF_ICON = 0x02;
     private const uint NIF_TIP = 0x04;
+    private const uint NIF_INFO = 0x10;
+    private const uint NIIF_WARNING = 0x2;
+    private const uint NIN_BALLOONUSERCLICK = 0x0405;
     private const uint MF_STRING = 0x0;
     private const uint MF_CHECKED = 0x8;
     private const uint MF_SEPARATOR = 0x800;
@@ -174,6 +177,11 @@ internal sealed class TrayIcon : IDisposable
                     ShowContextMenu();
                     return IntPtr.Zero;
                 }
+                if (evt == NIN_BALLOONUSERCLICK)
+                {
+                    OpenMainWindow();
+                    return IntPtr.Zero;
+                }
                 return IntPtr.Zero;
             }
             case WM_COMMAND:
@@ -259,6 +267,35 @@ internal sealed class TrayIcon : IDisposable
         }
         catch
         {
+        }
+    }
+
+    /// <summary>通过托盘图标发送 Windows 通知（气泡/操作中心）。返回 Shell_NotifyIcon 是否受理。</summary>
+    public bool ShowNotification(string title, string message)
+    {
+        try
+        {
+            if (!IsActive)
+            {
+                return false;
+            }
+
+            title = title ?? "";
+            message = message ?? "";
+            if (title.Length > 63) title = title.Substring(0, 63);
+            if (message.Length > 254) message = message.Substring(0, 253) + "…";
+
+            var data = CreateNotifyData();
+            data.uFlags = NIF_INFO;
+            data.szInfoTitle = title;
+            data.szInfo = message;
+            data.uTimeoutOrVersion = 10000;
+            data.dwInfoFlags = NIIF_WARNING;
+            return Shell_NotifyIconW(NIM_MODIFY, ref data);
+        }
+        catch
+        {
+            return false;
         }
     }
 

@@ -54,6 +54,11 @@ namespace ClashUwpUI.ViewModels
         private bool _quickToolsHidden;
         private bool _quickToolsNoticeDismissed;
         private bool _quickToolsNoticeDismissRequested;
+        private bool _nodeCheckEnabled;
+        private string _nodeCheckIntervalText = "10";
+        private string _nodeCheckUrl = "";
+        private bool _nodeCheckDirty;
+        private string _nodeCheckSummaryText = "未启用定时巡检";
         private string _tunPhase = "";
         private string _tunError = "";
         private bool _unlockChecking;
@@ -116,7 +121,7 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.9.2";
+        private string _appVersionShort = "v1.10.1";
 
         // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
         private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
@@ -597,6 +602,7 @@ namespace ClashUwpUI.ViewModels
                 ApplyInfoCards(state);
                 ApplyPurity(state);
                 ApplyUnlock(state);
+                ApplyNodeCheck(state);
             }
             finally
             {
@@ -933,6 +939,51 @@ namespace ClashUwpUI.ViewModels
             }
         }
 
+        private void ApplyNodeCheck(BackendState state)
+        {
+            var nc = state.NodeCheck;
+            if (!_nodeCheckDirty)
+            {
+                if (_nodeCheckEnabled != nc.Enabled)
+                {
+                    _nodeCheckEnabled = nc.Enabled;
+                    OnPropertyChanged(nameof(NodeCheckEnabled));
+                }
+                var interval = nc.IntervalMinutes > 0 ? nc.IntervalMinutes : 10;
+                var intervalText = interval.ToString(CultureInfo.InvariantCulture);
+                if (_nodeCheckIntervalText != intervalText)
+                {
+                    _nodeCheckIntervalText = intervalText;
+                    OnPropertyChanged(nameof(NodeCheckIntervalText));
+                }
+                var url = nc.Url ?? "";
+                if (_nodeCheckUrl != url)
+                {
+                    _nodeCheckUrl = url;
+                    OnPropertyChanged(nameof(NodeCheckUrl));
+                }
+            }
+
+            string summary;
+            if (nc.State == "checking")
+            {
+                summary = string.IsNullOrEmpty(nc.Message) ? "正在巡检全部节点…" : nc.Message;
+            }
+            else if (nc.State == "idle")
+            {
+                summary = nc.Enabled ? "等待首次巡检…" : "未启用定时巡检";
+            }
+            else if (string.IsNullOrEmpty(nc.Message))
+            {
+                summary = "等待首次巡检…";
+            }
+            else
+            {
+                summary = (string.IsNullOrEmpty(nc.LastCheckAt) ? "" : "上次巡检 " + nc.LastCheckAt + "：") + nc.Message;
+            }
+            NodeCheckSummaryText = summary;
+        }
+
         private void ApplyLogs(BackendState state)
         {
             if (DateTime.UtcNow < _ignoreLogsUntilUtc) return;
@@ -1015,7 +1066,7 @@ namespace ClashUwpUI.ViewModels
             OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
             RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
             AutostartEnabled = sys.Autostart;
-                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.9.2" : "v" + sys.AppVersion;
+                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.10.1" : "v" + sys.AppVersion;
         }
 
         private static string FormatCoreDisplayVersion(string raw)
@@ -1131,6 +1182,35 @@ namespace ClashUwpUI.ViewModels
             var cmd = CreateCommand("unlock_test_item");
             cmd.Add("key", JsonValue.CreateStringValue(item.Key));
             await SendCommandAsync(cmd);
+        }
+
+        public async void RequestSaveNodeCheck()
+        {
+            if (!int.TryParse((_nodeCheckIntervalText ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var minutes) || minutes < 1 || minutes > 1440)
+            {
+                AppendUiLog("节点巡检间隔必须是 1–1440 之间的整数（分钟）。");
+                return;
+            }
+            var url = (_nodeCheckUrl ?? "").Trim();
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                AppendUiLog("巡检测试网址必须是 http/https 绝对地址。");
+                return;
+            }
+            _nodeCheckDirty = false;
+            AppendUiLog(_nodeCheckEnabled ? $"已提交节点巡检设置：已启用，每 {minutes} 分钟。" : "已提交节点巡检设置：已关闭。");
+            var cmd = CreateCommand("set_node_check");
+            cmd.Add("enabled", JsonValue.CreateBooleanValue(_nodeCheckEnabled));
+            cmd.Add("interval_minutes", JsonValue.CreateNumberValue(minutes));
+            cmd.Add("url", JsonValue.CreateStringValue(url));
+            await SendCommandAsync(cmd);
+        }
+
+        public async void RequestNodeCheckNow()
+        {
+            AppendUiLog("已请求立即巡检全部节点。");
+            await SendCommandAsync(CreateCommand("node_check_now"));
         }
 
         public void ToggleIpVisibility()
@@ -1354,6 +1434,19 @@ namespace ClashUwpUI.ViewModels
                 return;
             }
 
+            if (!int.TryParse((_nodeCheckIntervalText ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var nodeCheckMinutes) || nodeCheckMinutes < 1 || nodeCheckMinutes > 1440)
+            {
+                AppendUiLog("节点巡检间隔必须是 1–1440 之间的整数（分钟）。");
+                return;
+            }
+            var nodeCheckUrl = (_nodeCheckUrl ?? "").Trim();
+            if (!Uri.TryCreate(nodeCheckUrl, UriKind.Absolute, out var nodeCheckUri) ||
+                (nodeCheckUri.Scheme != Uri.UriSchemeHttp && nodeCheckUri.Scheme != Uri.UriSchemeHttps))
+            {
+                AppendUiLog("巡检测试网址必须是 http/https 绝对地址。");
+                return;
+            }
+
             var cmd = CreateCommand("apply_settings");
             cmd.Add("mixed_port", JsonValue.CreateNumberValue(mixed));
             cmd.Add("allow_lan", JsonValue.CreateBooleanValue(AllowLan));
@@ -1364,7 +1457,11 @@ namespace ClashUwpUI.ViewModels
             cmd.Add("system_proxy_bypass", JsonValue.CreateStringValue(bypass));
             cmd.Add("tun_enabled", JsonValue.CreateBooleanValue(TunEnabled));
             cmd.Add("tun_stack", JsonValue.CreateStringValue(TunStackFromIndex(_tunStackIndex)));
+            cmd.Add("node_check_enabled", JsonValue.CreateBooleanValue(_nodeCheckEnabled));
+            cmd.Add("node_check_interval_minutes", JsonValue.CreateNumberValue(nodeCheckMinutes));
+            cmd.Add("node_check_url", JsonValue.CreateStringValue(nodeCheckUrl));
             _settingsDirty = false;
+            _nodeCheckDirty = false;
             _settingsAppliedUntilUtc = DateTime.UtcNow.AddSeconds(12);
             AppendUiLog(TunEnabled
                 ? "已应用设置：TUN 模式将由管理员后台实例接管并重启内核（会触发 UAC 授权确认）。"
@@ -1399,6 +1496,55 @@ namespace ClashUwpUI.ViewModels
         public bool UnlockCanTestAll => IsBackendRunning && !_unlockChecking;
         public string UnlockErrorText => _unlockError;
         public Visibility UnlockErrorVisibility => string.IsNullOrEmpty(_unlockError) ? Visibility.Collapsed : Visibility.Visible;
+
+        public bool NodeCheckEnabled
+        {
+            get => _nodeCheckEnabled;
+            set
+            {
+                if (_nodeCheckEnabled == value) return;
+                _nodeCheckEnabled = value;
+                _nodeCheckDirty = true;
+                OnPropertyChanged();
+            }
+        }
+
+        public string NodeCheckIntervalText
+        {
+            get => _nodeCheckIntervalText;
+            set
+            {
+                value = value ?? "";
+                if (_nodeCheckIntervalText == value) return;
+                _nodeCheckIntervalText = value;
+                _nodeCheckDirty = true;
+                OnPropertyChanged();
+            }
+        }
+
+        public string NodeCheckUrl
+        {
+            get => _nodeCheckUrl;
+            set
+            {
+                value = value ?? "";
+                if (_nodeCheckUrl == value) return;
+                _nodeCheckUrl = value;
+                _nodeCheckDirty = true;
+                OnPropertyChanged();
+            }
+        }
+
+        public string NodeCheckSummaryText
+        {
+            get => _nodeCheckSummaryText;
+            private set
+            {
+                if (_nodeCheckSummaryText == value) return;
+                _nodeCheckSummaryText = value;
+                OnPropertyChanged();
+            }
+        }
 
         public async void HideQuickTools()
         {

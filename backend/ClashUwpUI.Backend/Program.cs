@@ -194,7 +194,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.9.2";
+    private const string AppVersion = "1.10.1";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -221,6 +221,7 @@ internal sealed class BackendHost
     private readonly SystemProxyManager _sysProxy;
     private readonly object _logsLock = new();
     private readonly List<LogLine> _logs = new();
+    private readonly object _latencyLock = new();
     private readonly Dictionary<string, int> _latencies = new(StringComparer.Ordinal);
 
     private Mutex? _mutex;
@@ -300,6 +301,21 @@ internal sealed class BackendHost
     private List<UnlockItemState> _unlockItems = CreateUnlockItems();
     private readonly string _unlockResultsPath;
 
+    // 定时节点巡检：定时测试当前策略组全部节点；当前节点不可用时发系统通知并推荐最低延迟节点。
+    private readonly object _nodeCheckLock = new();
+    private bool _nodeCheckRunning;
+    private DateTime _nodeCheckNextUtc = DateTime.MinValue;
+    private DateTime _nodeCheckLastAt = DateTime.MinValue;
+    private string _nodeCheckState = "idle";
+    private string _nodeCheckMessage = "未启用定时巡检";
+    private string _nodeCheckLastAlertKey = "";
+    private string _nodeCheckGroup = "";
+    private string _nodeCheckCurrentNode = "";
+    private int _nodeCheckCurrentDelay = -1;
+    private bool _nodeCheckCurrentOk = true;
+    private string _nodeCheckBestNode = "";
+    private int _nodeCheckBestDelay = -1;
+
     public BackendHost(string[] args)
     {
         _stateDir = ParseStateDir(args);
@@ -341,6 +357,7 @@ internal sealed class BackendHost
         _sysProxy = new SystemProxyManager(_sysBackupPath, Log);
         InitializeInfoCard();
         LoadUnlockResults();
+        _nodeCheckNextUtc = DateTime.UtcNow.AddSeconds(15);
     }
 
     private static string ParseStateDir(string[] args)
@@ -524,6 +541,7 @@ internal sealed class BackendHost
                 WriteState();
                 MaybeStartIpRefresh();
                 MaybeStartPurityCheck();
+                MaybeStartNodeCheck();
 
                 // 空闲时低位回收工作集：让托盘后台与 mihomo 的常驻内存尽量低。
                 if (DateTime.UtcNow - _lastWorkingSetTrimUtc > TimeSpan.FromSeconds(15))
@@ -1110,6 +1128,13 @@ internal sealed class BackendHost
         _settings.Mode = NormalizeMode(_settings.Mode);
         if (string.IsNullOrWhiteSpace(_settings.TestUrl) || !Uri.TryCreate(_settings.TestUrl, UriKind.Absolute, out _))
             _settings.TestUrl = "http://www.gstatic.com/generate_204";
+        _settings.NodeCheckUrl = (_settings.NodeCheckUrl ?? "").Trim();
+        if (_settings.NodeCheckIntervalMinutes < 1 || _settings.NodeCheckIntervalMinutes > 1440)
+            _settings.NodeCheckIntervalMinutes = 10;
+        if (_settings.NodeCheckUrl.Length == 0 ||
+            !Uri.TryCreate(_settings.NodeCheckUrl, UriKind.Absolute, out var nodeCheckUri) ||
+            (nodeCheckUri.Scheme != Uri.UriSchemeHttp && nodeCheckUri.Scheme != Uri.UriSchemeHttps))
+            _settings.NodeCheckUrl = "http://www.gstatic.com/generate_204";
         if (string.IsNullOrWhiteSpace(_settings.SystemProxyBypass))
             _settings.SystemProxyBypass = "<local>;localhost;127.*;10.*;172.16.*;192.168.*";
         _settings.SelectedGroup ??= "";
@@ -1343,7 +1368,10 @@ internal sealed class BackendHost
         _status = "starting";
         _error = "";
         _coreVersion = "";
-        _latencies.Clear();
+        lock (_latencyLock)
+        {
+            _latencies.Clear();
+        }
         _uploadSpeed = 0;
         _downloadSpeed = 0;
         _memoryUsage = 0;
@@ -1702,9 +1730,12 @@ internal sealed class BackendHost
                     member.Latency = GetLatency(info);
                 }
 
-                if (_latencies.TryGetValue(memberName, out var measured))
+                lock (_latencyLock)
                 {
-                    member.Latency = measured;
+                    if (_latencies.TryGetValue(memberName, out var measured))
+                    {
+                        member.Latency = measured;
+                    }
                 }
 
                 group.Members.Add(member);
@@ -1984,6 +2015,16 @@ internal sealed class BackendHost
                 StartUnlockTests(GetString(root, "key", ""));
                 break;
 
+            case "set_node_check":
+                ApplyNodeCheckSettings(GetBool(root, "enabled", _settings.NodeCheckEnabled),
+                    GetInt(root, "interval_minutes", _settings.NodeCheckIntervalMinutes),
+                    GetString(root, "url", _settings.NodeCheckUrl));
+                break;
+
+            case "node_check_now":
+                StartNodeCheck(true);
+                break;
+
             case "set_autostart":
                 HandleSetAutostart(GetBool(root, "enabled", false));
                 break;
@@ -2236,9 +2277,12 @@ internal sealed class BackendHost
             return;
         }
 
-        foreach (var member in groupState.Members)
+        lock (_latencyLock)
         {
-            _latencies[member.Name] = -1;
+            foreach (var member in groupState.Members)
+            {
+                _latencies[member.Name] = -1;
+            }
         }
 
         try
@@ -2252,7 +2296,10 @@ internal sealed class BackendHost
                 {
                     if (prop.Value.TryGetInt32(out var delay))
                     {
-                        _latencies[prop.Name] = delay;
+                        lock (_latencyLock)
+                        {
+                            _latencies[prop.Name] = delay;
+                        }
                     }
                 }
             }
@@ -2304,6 +2351,22 @@ internal sealed class BackendHost
                 return;
             }
 
+            bool nodeCheckEnabled = GetBool(root, "node_check_enabled", _settings.NodeCheckEnabled);
+            int nodeCheckInterval = GetInt(root, "node_check_interval_minutes", _settings.NodeCheckIntervalMinutes);
+            if (nodeCheckInterval < 1 || nodeCheckInterval > 1440)
+            {
+                Log("error", "节点巡检间隔必须在 1–1440 分钟之间。");
+                return;
+            }
+
+            string nodeCheckUrl = GetString(root, "node_check_url", _settings.NodeCheckUrl).Trim();
+            if (!Uri.TryCreate(nodeCheckUrl, UriKind.Absolute, out var applyNodeCheckUri) ||
+                (applyNodeCheckUri.Scheme != Uri.UriSchemeHttp && applyNodeCheckUri.Scheme != Uri.UriSchemeHttps))
+            {
+                Log("error", "节点巡检地址必须是 http/https 绝对地址。");
+                return;
+            }
+
             string bypass = GetString(root, "system_proxy_bypass", _settings.SystemProxyBypass).Trim();
             if (bypass.Length > 2000)
             {
@@ -2328,6 +2391,20 @@ internal sealed class BackendHost
             _settings.SystemProxyBypass = bypass.Length > 0 ? bypass : _settings.SystemProxyBypass;
             _settings.TunEnabled = tunEnabled;
             _settings.TunStack = tunStack;
+            var nodeCheckChanged = _settings.NodeCheckEnabled != nodeCheckEnabled ||
+                _settings.NodeCheckIntervalMinutes != nodeCheckInterval ||
+                !string.Equals(_settings.NodeCheckUrl, nodeCheckUrl, StringComparison.Ordinal);
+            _settings.NodeCheckEnabled = nodeCheckEnabled;
+            _settings.NodeCheckIntervalMinutes = nodeCheckInterval;
+            _settings.NodeCheckUrl = nodeCheckUrl;
+            if (nodeCheckChanged)
+            {
+                lock (_nodeCheckLock)
+                {
+                    _nodeCheckNextUtc = nodeCheckEnabled ? DateTime.UtcNow : DateTime.MaxValue;
+                    _nodeCheckLastAlertKey = "";
+                }
+            }
             SaveSettings();
 
             if (_settings.SystemProxyEnabled)
@@ -4336,6 +4413,265 @@ internal sealed class BackendHost
         return null;
     }
 
+    // ===================== 定时节点巡检 =====================
+
+    private void ApplyNodeCheckSettings(bool enabled, int intervalMinutes, string url)
+    {
+        url = (url ?? "").Trim();
+        if (intervalMinutes < 1 || intervalMinutes > 1440)
+        {
+            Log("error", "节点巡检间隔必须在 1–1440 分钟之间。");
+            return;
+        }
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            Log("error", "节点巡检地址必须是 http/https 绝对地址。");
+            return;
+        }
+
+        _settings.NodeCheckEnabled = enabled;
+        _settings.NodeCheckIntervalMinutes = intervalMinutes;
+        _settings.NodeCheckUrl = url;
+        lock (_nodeCheckLock)
+        {
+            _nodeCheckNextUtc = enabled ? DateTime.UtcNow.AddSeconds(1) : DateTime.MaxValue;
+            _nodeCheckLastAlertKey = "";
+            if (!enabled && !_nodeCheckRunning)
+            {
+                _nodeCheckState = "idle";
+                _nodeCheckMessage = "未启用定时巡检";
+            }
+            else if (enabled && _nodeCheckState == "idle")
+            {
+                _nodeCheckMessage = "等待首次巡检…";
+            }
+        }
+        SaveSettings();
+        Log("info", enabled
+            ? $"节点巡检设置已保存：已启用，每 {intervalMinutes} 分钟，测试网址 {url}。"
+            : "节点巡检设置已保存：已关闭。");
+    }
+
+    private void MaybeStartNodeCheck()
+    {
+        if (!_settings.NodeCheckEnabled || _nodeCheckRunning) return;
+        if (_core == null || _core.HasExited || _status != "running") return;
+        if (DateTime.UtcNow < _nodeCheckNextUtc) return;
+        StartNodeCheck(false);
+    }
+
+    private void StartNodeCheck(bool manual)
+    {
+        lock (_nodeCheckLock)
+        {
+            if (_nodeCheckRunning) return;
+            if (_core == null || _core.HasExited || _status != "running")
+            {
+                _nodeCheckState = "error";
+                _nodeCheckMessage = "内核未运行，无法巡检节点。";
+                return;
+            }
+            _nodeCheckRunning = true;
+            _nodeCheckState = "checking";
+            _nodeCheckMessage = "正在巡检全部节点…";
+            _nodeCheckNextUtc = DateTime.UtcNow.AddMinutes(Math.Max(1, _settings.NodeCheckIntervalMinutes));
+        }
+        Log("info", (manual ? "手动节点巡检" : "定时节点巡检") + $"开始：测试网址 {_settings.NodeCheckUrl}，策略组 {(_selectedGroup.Length > 0 ? _selectedGroup : "(未选择)")}。");
+        _ = Task.Run(() => RunNodeCheckAsync(manual));
+    }
+
+    private static string ResolveExitNodeName(string name, List<GroupState> groups)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var current = name ?? "";
+        while (current.Length > 0 && seen.Add(current))
+        {
+            var g = groups.FirstOrDefault(x => string.Equals(x.Name, current, StringComparison.Ordinal));
+            if (g == null) break;
+            var next = g.Now ?? "";
+            if (next.Length == 0) break;
+            current = next;
+        }
+        return current;
+    }
+
+    private async Task<Dictionary<string, int>> RunGroupDelayCheckAsync(string groupName, string url)
+    {
+        var results = new Dictionary<string, int>(StringComparer.Ordinal);
+        var path = $"/group/{Uri.EscapeDataString(groupName)}/delay?url={Uri.EscapeDataString(url)}&timeout=5000";
+        using var http = new HttpClient(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(60)
+        };
+        using var request = ControllerRequest(HttpMethod.Get, path);
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+        response.EnsureSuccessStatusCode();
+        var bytes = await response.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+        using var doc = JsonDocument.Parse(bytes);
+        if (doc.RootElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.Number && prop.Value.TryGetInt32(out var delay) && delay > 0)
+                {
+                    results[prop.Name] = delay;
+                }
+            }
+        }
+        return results;
+    }
+
+    private async Task RunNodeCheckAsync(bool manual)
+    {
+        try
+        {
+            var snap = _groups;
+            var selectedName = _selectedGroup;
+            var group = snap.FirstOrDefault(g => string.Equals(g.Name, selectedName, StringComparison.Ordinal))
+                ?? snap.FirstOrDefault(g => !string.Equals(g.Name, "GLOBAL", StringComparison.OrdinalIgnoreCase));
+            HashSet<string> leafNames = null;
+            if (group != null)
+            {
+                var groupNames = new HashSet<string>(snap.Select(g => g.Name), StringComparer.Ordinal);
+                leafNames = new HashSet<string>(group.Members.Select(m => m.Name).Where(n => !string.IsNullOrEmpty(n) && !groupNames.Contains(n)), StringComparer.Ordinal);
+            }
+            if (group == null || leafNames == null || leafNames.Count == 0)
+            {
+                const string msg = "找不到可巡检的策略组或节点。";
+                lock (_nodeCheckLock)
+                {
+                    _nodeCheckState = "error";
+                    _nodeCheckMessage = msg;
+                    _nodeCheckLastAt = DateTime.Now;
+                }
+                Log("warning", "节点巡检失败：" + msg);
+                return;
+            }
+
+            var results = await RunGroupDelayCheckAsync(group.Name, _settings.NodeCheckUrl).ConfigureAwait(false);
+
+            lock (_latencyLock)
+            {
+                foreach (var n in leafNames)
+                {
+                    _latencies[n] = results.TryGetValue(n, out var d) && d > 0 ? d : -1;
+                }
+            }
+
+            var groupsNow = _groups;
+            var groupNow = groupsNow.FirstOrDefault(g => string.Equals(g.Name, group.Name, StringComparison.Ordinal)) ?? group;
+            var currentNode = ResolveExitNodeName(groupNow.Now, groupsNow);
+            var currentDelay = results.TryGetValue(currentNode, out var cd) ? cd : -1;
+            var directLike = string.Equals(currentNode, "DIRECT", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(currentNode, "REJECT", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(currentNode, "PASS", StringComparison.OrdinalIgnoreCase);
+            var currentOk = directLike || currentDelay > 0;
+
+            string bestNode = "";
+            var bestDelay = -1;
+            foreach (var kv in results)
+            {
+                if (!leafNames.Contains(kv.Key) || kv.Key == currentNode) continue;
+                if (bestDelay < 0 || kv.Value < bestDelay)
+                {
+                    bestNode = kv.Key;
+                    bestDelay = kv.Value;
+                }
+            }
+
+            string state;
+            string message;
+            if (currentOk)
+            {
+                state = "ok";
+                message = string.IsNullOrEmpty(currentNode)
+                    ? "巡检完成，当前节点正常。"
+                    : directLike
+                        ? $"当前节点「{currentNode}」为直连/拒绝策略，无需切换。"
+                        : $"当前节点「{currentNode}」正常（{currentDelay} ms）。";
+                lock (_nodeCheckLock)
+                {
+                    _nodeCheckLastAlertKey = "";
+                }
+            }
+            else
+            {
+                state = "alert";
+                message = bestDelay > 0
+                    ? $"当前节点「{currentNode}」不可用（超时或无法访问），建议切换到延迟最低的可用节点「{bestNode}」（{bestDelay} ms）。"
+                    : $"当前节点「{currentNode}」不可用（超时或无法访问），且本次没有找到可用的替代节点。";
+                // 同一故障节点只提醒一次；恢复健康或用户换了节点后才重新允许提醒。
+                var alertKey = currentNode ?? "";
+                bool shouldNotify;
+                lock (_nodeCheckLock)
+                {
+                    shouldNotify = _nodeCheckLastAlertKey != alertKey;
+                    if (shouldNotify) _nodeCheckLastAlertKey = alertKey;
+                }
+                if (shouldNotify)
+                {
+                    var shown = _tray != null && _tray.ShowNotification("ClashUwpUI 节点提醒", message);
+                    Log(shown ? "warning" : "info", (shown ? "已发送系统通知：" : "节点异常（系统通知未能显示）：") + message);
+                }
+            }
+
+            lock (_nodeCheckLock)
+            {
+                _nodeCheckState = state;
+                _nodeCheckMessage = message;
+                _nodeCheckLastAt = DateTime.Now;
+                _nodeCheckGroup = group.Name;
+                _nodeCheckCurrentNode = currentNode;
+                _nodeCheckCurrentDelay = currentDelay;
+                _nodeCheckCurrentOk = currentOk;
+                _nodeCheckBestNode = bestNode;
+                _nodeCheckBestDelay = bestDelay;
+            }
+            Log("info", $"节点巡检完成：{message}（策略组“{group.Name}”，共测试 {leafNames.Count} 个节点，可用 {results.Count} 个）{(manual ? " [手动]" : "")}。");
+        }
+        catch (Exception ex)
+        {
+            lock (_nodeCheckLock)
+            {
+                _nodeCheckState = "error";
+                _nodeCheckMessage = "节点巡检失败：" + ex.Message;
+                _nodeCheckLastAt = DateTime.Now;
+            }
+            Log("warning", "节点巡检失败：" + ex.Message);
+        }
+        finally
+        {
+            lock (_nodeCheckLock)
+            {
+                _nodeCheckRunning = false;
+            }
+        }
+    }
+
+    private object BuildNodeCheckSnapshot()
+    {
+        lock (_nodeCheckLock)
+        {
+            return new
+            {
+                enabled = _settings.NodeCheckEnabled,
+                interval_minutes = _settings.NodeCheckIntervalMinutes,
+                url = _settings.NodeCheckUrl,
+                state = _nodeCheckState,
+                message = _nodeCheckMessage,
+                last_check_at = _nodeCheckLastAt == DateTime.MinValue ? "" : _nodeCheckLastAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+                group = _nodeCheckGroup,
+                current_node = _nodeCheckCurrentNode,
+                current_delay = _nodeCheckCurrentDelay,
+                current_ok = _nodeCheckCurrentOk,
+                best_node = _nodeCheckBestNode,
+                best_delay = _nodeCheckBestDelay
+            };
+        }
+    }
+
     private object BuildUnlockSnapshot()
     {
         lock (_unlockLock)
@@ -4448,6 +4784,7 @@ internal sealed class BackendHost
                 system_info = BuildSystemInfoSnapshot(),
                 purity = BuildPuritySnapshot(),
                 unlock = BuildUnlockSnapshot(),
+                node_check = BuildNodeCheckSnapshot(),
                 logs = logSnapshot
             };
 

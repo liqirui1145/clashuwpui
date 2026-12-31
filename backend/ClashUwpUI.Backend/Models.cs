@@ -21,6 +21,9 @@ public sealed class AppSettings
     public string TunStack { get; set; } = "gvisor";
     public bool QuickToolsHidden { get; set; } = false;
     public bool QuickToolsNoticeDismissed { get; set; } = false;
+    public bool NodeCheckEnabled { get; set; } = true;
+    public int NodeCheckIntervalMinutes { get; set; } = 10;
+    public string NodeCheckUrl { get; set; } = "http://www.gstatic.com/generate_204";
 
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }
