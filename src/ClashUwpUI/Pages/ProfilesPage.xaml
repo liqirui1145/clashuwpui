@@ -4,14 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:ClashUwpUI.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “配置订阅”页：远程订阅 URL 导入 / 更新，本地 Clash YAML 导入，切换与删除。
         规范：CommandBar — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/command-bar
               Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">

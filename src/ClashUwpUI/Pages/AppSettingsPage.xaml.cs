@@ -1,5 +1,6 @@
 using System;
 using System.Threading.Tasks;
+using ClashUwpUI.Services;
 using ClashUwpUI.ViewModels;
 using Windows.Storage;
 using Windows.UI.Xaml;
@@ -24,6 +25,8 @@ namespace ClashUwpUI.Pages
         }
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
+
+        public AppearanceService Appearance { get; } = ((App)Application.Current).Appearance;
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
@@ -181,6 +184,16 @@ namespace ClashUwpUI.Pages
         private void HideQuickTools_Click(object sender, RoutedEventArgs e)
         {
             ViewModel.HideQuickTools();
+        }
+
+        private async void SelectBackground_Click(object sender, RoutedEventArgs e)
+        {
+            await Appearance.PickBackgroundAsync();
+        }
+
+        private async void ClearBackground_Click(object sender, RoutedEventArgs e)
+        {
+            await Appearance.ClearBackgroundAsync();
         }
     }
 }

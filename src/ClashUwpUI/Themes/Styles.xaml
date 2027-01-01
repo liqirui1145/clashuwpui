@@ -101,11 +101,21 @@
         ToggleSwitch / ComboBox / TextBox 的默认模板来自 Windows 10 SDK；不要设置
         WinUI 2.6+ 资源或 CornerRadius（1809 才出现在 Control 上）。
     -->
+    <!-- 90° 直角 ToggleSwitch：基于 Windows 10 原生模板，胶囊轨道/圆形滑块改为矩形，全部圆角为 0。 -->
+    <!-- 开关拉杆按用户要求使用 Windows 原生圆角轨道/圆形滑块；不在此替换模板。 -->
     <Style x:Key="ClashToggleSwitchStyle" TargetType="ToggleSwitch">
         <Setter Property="FontFamily" Value="{StaticResource ClashUiFontFamily}"/>
         <Setter Property="FontSize" Value="14"/>
         <Setter Property="MinWidth" Value="0"/>
         <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+        <Setter Property="Foreground" Value="{ThemeResource ClashTextPrimaryBrush}"/>
+    </Style>
+
+    <!-- 90° 直角 Slider：沿用原生模板，视觉树中的 Border/Rectangle 圆角由 SquareCornerService 清零。 -->
+    <Style x:Key="ClashSliderStyle" TargetType="Slider">
+        <Setter Property="FontFamily" Value="{StaticResource ClashUiFontFamily}"/>
+        <Setter Property="MinWidth" Value="0"/>
         <Setter Property="VerticalAlignment" Value="Center"/>
         <Setter Property="Foreground" Value="{ThemeResource ClashTextPrimaryBrush}"/>
     </Style>

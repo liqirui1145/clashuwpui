@@ -1,6 +1,8 @@
 using System;
 using ClashUwpUI.Controls;
+using ClashUwpUI.Services;
 using ClashUwpUI.ViewModels;
+using Windows.UI.Core;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Media;
@@ -20,9 +22,46 @@ namespace ClashUwpUI.Pages
             NodeGrid.ContainerContentChanging += NodeGrid_ContainerContentChanging;
             NodeGrid.SizeChanged += (s, e) => UpdateCardLayout();
             NodeGrid.Loaded += (s, e) => UpdateCardLayout();
+            Loaded += ProxyNodesPage_Loaded;
+            Unloaded += ProxyNodesPage_Unloaded;
         }
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
+
+        private AppearanceService Appearance => ((App)Application.Current).Appearance;
+
+        private void ProxyNodesPage_Loaded(object sender, RoutedEventArgs e)
+        {
+            Appearance.Changed += OnAppearanceChanged;
+            ApplyNodeAppearance();
+        }
+
+        private void ProxyNodesPage_Unloaded(object sender, RoutedEventArgs e)
+        {
+            Appearance.Changed -= OnAppearanceChanged;
+        }
+
+        private async void OnAppearanceChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                ApplyNodeAppearance();
+                return;
+            }
+
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, ApplyNodeAppearance);
+        }
+
+        private void ApplyNodeAppearance()
+        {
+            AppearanceService appearance = Appearance;
+            foreach (ProxyNodeViewModel node in ViewModel.Nodes)
+            {
+                node.ShowProtocolTag = appearance.ShowProtocolTag;
+                node.ShowCurrentTag = appearance.ShowCurrentTag;
+                node.CompactCard = appearance.CardDensityIndex == 1;
+            }
+        }
 
         private void GroupCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {

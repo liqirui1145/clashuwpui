@@ -47,6 +47,28 @@
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
 
+        <!--
+            外观背景层：主题底色之上、全部内容之下。
+            背景图只来自本地文件；高对比度或未设置时整层折叠，回退为纯色主题背景。
+            遮罩是 90° 直角纯色矩形，不透明度由外观设置控制。
+        -->
+        <Grid x:Name="AppBackgroundHost" IsHitTestVisible="False" Visibility="Collapsed">
+            <Image
+                x:Name="AppBackgroundImage"
+                Stretch="UniformToFill"
+                Opacity="0.35"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"/>
+            <Rectangle
+                x:Name="AppBackgroundMask"
+                Fill="{ThemeResource ClashWindowBackgroundBrush}"
+                Opacity="0.45"
+                RadiusX="0"
+                RadiusY="0"
+                HorizontalAlignment="Stretch"
+                VerticalAlignment="Stretch"/>
+        </Grid>
+
         <NavigationView
             x:Name="RootNav"
             AlwaysShowHeader="False"
@@ -109,7 +131,7 @@
             </NavigationView.MenuItems>
 
             <NavigationView.Content>
-                <Grid x:Name="ContentGrid" Background="{ThemeResource ClashWindowBackgroundBrush}">
+                <Grid x:Name="ContentGrid" Background="Transparent">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>

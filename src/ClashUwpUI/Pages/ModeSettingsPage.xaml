@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “模式设置”页：Rule / Global / Direct 三张单选卡片。
@@ -12,7 +12,7 @@
               Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
         < 720：三张卡片纵向排列；>= 720：三列横排；>= 1024：增加外边距到 32px。
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">

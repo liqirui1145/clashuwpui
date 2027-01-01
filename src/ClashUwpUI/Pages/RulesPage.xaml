@@ -4,14 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:ClashUwpUI.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “规则”页：展示 Mihomo /rules 返回的规则类型、匹配内容与目标策略。
         规范：UWP 控件模式 — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/
               Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">

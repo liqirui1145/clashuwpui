@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:ClashUwpUI.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “代理”页：参考 Clash Verge 的代理组 + 节点卡片网格，保留 UWP 原生控件与 MDL2 风格。
@@ -13,7 +13,7 @@
         规范：UWP 布局与自适应 — https://learn.microsoft.com/en-us/windows/apps/design/layout/
               GridView / ItemsWrapGrid — https://learn.microsoft.com/en-us/windows/apps/design/controls/listview-and-gridview
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">
@@ -148,7 +148,7 @@
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="vm:ProxyNodeViewModel">
                             <Border
-                                Padding="12,10,12,10"
+                                Padding="{x:Bind CardPadding, Mode=OneWay}"
                                 CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
                                 BorderBrush="{ThemeResource ClashDividerBrush}"
@@ -184,7 +184,7 @@
                                             AutomationProperties.AccessibilityView="Raw"/>
                                     </Grid>
                                     <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6">
-                                        <Border Padding="6,1,6,1" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}">
+                                        <Border Padding="6,1,6,1" CornerRadius="0" Background="{ThemeResource ClashPillBackgroundBrush}" Visibility="{x:Bind TypeVisibility, Mode=OneWay}">
                                             <TextBlock
                                                 Text="{x:Bind Type, Mode=OneWay}"
                                                 Style="{StaticResource ClashCaptionTextStyle}"

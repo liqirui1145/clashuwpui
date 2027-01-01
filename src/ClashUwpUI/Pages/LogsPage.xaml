@@ -3,7 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “日志”页：只读、可滚动文本面板；CommandBar 提供“复制日志”“清空日志”。
@@ -11,7 +11,7 @@
               Typography — https://learn.microsoft.com/en-us/windows/apps/design/typography/
               Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">

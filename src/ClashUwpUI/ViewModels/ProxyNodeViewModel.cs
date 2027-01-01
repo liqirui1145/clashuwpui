@@ -15,6 +15,14 @@ namespace ClashUwpUI.ViewModels
         private bool _isCurrent;
         private bool _isAlive;
         private bool _isSelectable;
+        private bool _showProtocolTag = DefaultShowProtocolTag;
+        private bool _showCurrentTag = DefaultShowCurrentTag;
+        private bool _compactCard = DefaultCompactCard;
+
+        // 外观设置的默认值：新建节点视图模型时沿用，已存在的节点由 ProxyNodesPage 逐个刷新。
+        public static bool DefaultShowProtocolTag { get; set; } = true;
+        public static bool DefaultShowCurrentTag { get; set; } = true;
+        public static bool DefaultCompactCard { get; set; } = false;
 
         // 延迟配色：在深色与浅色主题下都保持足够对比度。
         private static readonly SolidColorBrush GoodBrush = new SolidColorBrush(Color.FromArgb(0xFF, 0x2E, 0x9E, 0x4F));
@@ -124,7 +132,48 @@ namespace ClashUwpUI.ViewModels
         /// <summary>供列表项辅助技术朗读与次级信息展示。</summary>
         public string Subtitle => _type + " · " + LatencyText;
 
-        public Visibility CurrentVisibility => _isCurrent ? Visibility.Visible : Visibility.Collapsed;
+        public Visibility CurrentVisibility => _isCurrent && _showCurrentTag ? Visibility.Visible : Visibility.Collapsed;
+
+        public Visibility TypeVisibility => _showProtocolTag ? Visibility.Visible : Visibility.Collapsed;
+
+        public bool ShowProtocolTag
+        {
+            get => _showProtocolTag;
+            set
+            {
+                if (_showProtocolTag == value) return;
+                _showProtocolTag = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TypeVisibility));
+            }
+        }
+
+        public bool ShowCurrentTag
+        {
+            get => _showCurrentTag;
+            set
+            {
+                if (_showCurrentTag == value) return;
+                _showCurrentTag = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CurrentVisibility));
+            }
+        }
+
+        public bool CompactCard
+        {
+            get => _compactCard;
+            set
+            {
+                if (_compactCard == value) return;
+                _compactCard = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CardPadding));
+            }
+        }
+
+        /// <summary>节点卡片内边距：标准密度 vs 紧凑密度（全部直角、无圆角变化）。</summary>
+        public Thickness CardPadding => _compactCard ? new Thickness(10, 6, 10, 6) : new Thickness(12, 10, 12, 10);
 
         public void UpdateFrom(BackendMemberView source)
         {

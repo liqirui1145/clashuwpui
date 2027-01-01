@@ -5,7 +5,7 @@
     xmlns:controls="using:ClashUwpUI.Controls"
     xmlns:vm="using:ClashUwpUI.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “首页”仪表盘：参考 Clash Verge 的首页信息布局，用 UWP 原生卡片 + MDL2 图标重排：
@@ -13,7 +13,7 @@
         规范：UWP 布局与自适应 — https://learn.microsoft.com/en-us/windows/apps/design/layout/
               Typography — https://learn.microsoft.com/en-us/windows/apps/design/typography/
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">
@@ -478,11 +478,11 @@
                                 <TextBlock Text="流量统计" Style="{StaticResource ClashSubtitleTextStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level2"/>
                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Ellipse Width="8" Height="8" Fill="#FFE8A33D" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                                        <Rectangle Width="8" Height="8" Fill="#FFE8A33D" RadiusX="0" RadiusY="0" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                                         <TextBlock Text="上传" Style="{StaticResource ClashCaptionTextStyle}"/>
                                     </StackPanel>
                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                        <Ellipse Width="8" Height="8" Fill="#FF3B9CFF" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
+                                        <Rectangle Width="8" Height="8" Fill="#FF3B9CFF" RadiusX="0" RadiusY="0" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                                         <TextBlock Text="下载" Style="{StaticResource ClashCaptionTextStyle}"/>
                                     </StackPanel>
                                 </StackPanel>

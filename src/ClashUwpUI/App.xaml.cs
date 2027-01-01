@@ -1,9 +1,11 @@
 using System;
+using System.IO;
 using ClashUwpUI.Services;
 using ClashUwpUI.ViewModels;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
 using Windows.Foundation;
+using Windows.Storage;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
@@ -21,13 +23,24 @@ namespace ClashUwpUI
 
         public App()
         {
-            InitializeComponent();
-            Suspending += OnSuspending;
+            UnhandledException += OnAppUnhandledException;
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => LogCrash("AppDomain", e.ExceptionObject as Exception);
+            try
+            {
+                InitializeComponent();
+                Suspending += OnSuspending;
 
-            // 共享 ViewModel：通过 ClashBackendBridge 与 Win32 后台宿主交换命令和状态快照。
-            ViewModel = new MainViewModel();
-            AccentColors = new AccentColorService();
-            AcrylicMaterials = new AcrylicMaterialService();
+                // 共享 ViewModel：通过 ClashBackendBridge 与 Win32 后台宿主交换命令和状态快照。
+                ViewModel = new MainViewModel();
+                AccentColors = new AccentColorService();
+                AcrylicMaterials = new AcrylicMaterialService();
+                Appearance = new AppearanceService(AccentColors);
+            }
+            catch (Exception ex)
+            {
+                LogCrash("App.ctor", ex);
+                throw;
+            }
         }
 
         public MainViewModel ViewModel { get; }
@@ -36,8 +49,38 @@ namespace ClashUwpUI
 
         internal AcrylicMaterialService AcrylicMaterials { get; }
 
+        internal AppearanceService Appearance { get; }
+
         /// <summary>UI 内容根；同时作为实际主题和 Dispatcher 的来源。</summary>
         internal FrameworkElement ThemeRoot { get; private set; }
+
+        private static void OnAppUnhandledException(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
+        {
+            LogCrash("UnhandledException", e.Exception ?? new Exception(e.Message));
+        }
+
+        private static void LogCrash(string stage, Exception ex)
+        {
+            try
+            {
+                string text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + stage + "]\r\n" +
+                    (ex != null ? ex.ToString() : "(null)") + "\r\n\r\n";
+                string path = Path.Combine(ApplicationData.Current.LocalFolder.Path, "app-crash.log");
+                File.AppendAllText(path, text);
+            }
+            catch
+            {
+            }
+            try
+            {
+                string text = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + " [" + stage + "]\r\n" +
+                    (ex != null ? ex.ToString() : "(null)") + "\r\n\r\n";
+                File.AppendAllText(Path.Combine(Path.GetTempPath(), "clashuwpui-crash.log"), text);
+            }
+            catch
+            {
+            }
+        }
 
         /// <summary>界面是否已完成启动（可以接收 Toast 动作并发送后台命令）。</summary>
         internal bool IsUiReady { get; set; }
@@ -71,16 +114,25 @@ namespace ClashUwpUI
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
-            EnsureRootFrame();
-
-            if (e.PrelaunchActivated == false)
+            try
             {
-                if (_rootFrame.Content == null)
-                {
-                    _rootFrame.Navigate(typeof(MainPage), e.Arguments);
-                }
+                EnsureRootFrame();
+                Appearance.ApplyThemeToElement(_rootFrame);
 
-                Window.Current.Activate();
+                if (e.PrelaunchActivated == false)
+                {
+                    if (_rootFrame.Content == null)
+                    {
+                        _rootFrame.Navigate(typeof(MainPage), e.Arguments);
+                    }
+
+                    Window.Current.Activate();
+                }
+            }
+            catch (Exception ex)
+            {
+                LogCrash("OnLaunched", ex);
+                throw;
             }
         }
 
@@ -114,6 +166,7 @@ namespace ClashUwpUI
             }
 
             EnsureRootFrame();
+            Appearance.ApplyThemeToElement(_rootFrame);
             if (_rootFrame.Content == null)
             {
                 _rootFrame.Navigate(typeof(MainPage), "");

@@ -7,6 +7,7 @@ using Windows.UI.Core;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Media;
 
 namespace ClashUwpUI
 {
@@ -17,12 +18,22 @@ namespace ClashUwpUI
     {
         private bool _shellInitialized;
         private bool _initialSizeRequested;
+        private bool _appearanceHooked;
+        private readonly AccessibilitySettings _accessibility = new AccessibilitySettings();
 
         public MainPage()
         {
             InitializeComponent();
             Loaded += OnLoaded;
-            ContentFrame.Navigated += (s, e) => SquareCornerService.Apply(ContentFrame);
+            ContentFrame.Navigated += (s, e) =>
+            {
+                if (e.Content is FrameworkElement page)
+                {
+                    page.Loaded += OnNavigatedPageLoaded;
+                }
+                SquareCornerService.Apply(ContentFrame);
+                UpdateAppearanceBackground();
+            };
         }
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
@@ -33,7 +44,15 @@ namespace ClashUwpUI
 
             // 启动 AccentColor 监听与 Acrylic/Reveal 的平台回退监听（只启动一次）。
             app.AttachThemeServices(RootLayout);
+            app.Appearance.Attach(RootLayout);
+            if (!_appearanceHooked)
+            {
+                _appearanceHooked = true;
+                app.Appearance.Changed += OnAppearanceChanged;
+                _accessibility.HighContrastChanged += OnHighContrastChanged;
+            }
             SquareCornerService.Apply(RootLayout);
+            UpdateAppearanceBackground();
 
             // 规范：Layout / effective pixels — https://learn.microsoft.com/en-us/windows/apps/design/layout/
             // 窗口启动时请求 1024 x 720，直接展示 NavigationView Expanded（Docked 左栏）形态；
@@ -71,7 +90,60 @@ namespace ClashUwpUI
                 RootNav.SelectedItem = HomeNavItem;
                 NavigateToTag("home");
                 SquareCornerService.Apply(RootLayout);
+                UpdateAppearanceBackground();
             });
+        }
+
+        private void OnNavigatedPageLoaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement page)
+            {
+                SquareCornerService.Apply(page);
+            }
+            UpdateAppearanceBackground();
+        }
+
+        private async void OnAppearanceChanged(object sender, EventArgs e)
+        {
+            if (Dispatcher.HasThreadAccess)
+            {
+                UpdateAppearanceBackground();
+                return;
+            }
+
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, UpdateAppearanceBackground);
+        }
+
+        private async void OnHighContrastChanged(AccessibilitySettings sender, object args)
+        {
+            await Dispatcher.RunAsync(CoreDispatcherPriority.Normal, UpdateAppearanceBackground);
+        }
+
+        /// <summary>按外观设置刷新背景层：仅首页 / 全应用、铺满 / 适应、不透明度与遮罩。</summary>
+        private void UpdateAppearanceBackground()
+        {
+            var appearance = ((App)Application.Current).Appearance;
+            if (AppBackgroundHost == null || AppBackgroundImage == null || AppBackgroundMask == null)
+            {
+                return;
+            }
+
+            bool isHome = ContentFrame.CurrentSourcePageType == typeof(HomePage);
+            bool show = appearance.HasBackgroundImage &&
+                !appearance.IsHighContrast &&
+                (appearance.BackgroundScopeIndex == 1 || isHome);
+
+            if (!show)
+            {
+                AppBackgroundHost.Visibility = Visibility.Collapsed;
+                return;
+            }
+
+            AppBackgroundImage.Source = appearance.BackgroundImageSource;
+            AppBackgroundImage.Opacity = Math.Max(0, Math.Min(1, appearance.BackgroundOpacityPercent / 100.0));
+            AppBackgroundImage.Stretch = appearance.BackgroundFitIndex == 1 ? Stretch.Uniform : Stretch.UniformToFill;
+            AppBackgroundMask.Opacity = Math.Max(0, Math.Min(1, appearance.MaskOpacityPercent / 100.0));
+            AppBackgroundHost.Visibility = Visibility.Visible;
         }
 
         private void RootNav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)

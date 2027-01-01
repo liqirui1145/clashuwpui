@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:ClashUwpUI.ViewModels"
     NavigationCacheMode="Disabled"
-    Background="{ThemeResource ClashWindowBackgroundBrush}">
+    Background="Transparent">
 
     <!--
         “测试”页（解锁测试）：检测当前节点/出口对常用流媒体与 AI 服务的可用性。
@@ -12,7 +12,7 @@
         卡片网格列数由代码按可用宽度计算（>=540 两列，否则单列）。
         规范：UWP 布局与自适应 — https://learn.microsoft.com/en-us/windows/apps/design/layout/
     -->
-    <Grid x:Name="PageRoot" Background="{ThemeResource ClashWindowBackgroundBrush}">
+    <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="PageWidthStates">
                 <VisualState x:Name="NarrowPage">

@@ -123,6 +123,7 @@
     <Compile Include="Models\ProxyMode.cs" />
     <Compile Include="Services\PlatformCapabilities.cs" />
     <Compile Include="Services\SquareCornerService.cs" />
+    <Compile Include="Services\AppearanceService.cs" />
     <Compile Include="Services\AccentColorService.cs" />
     <Compile Include="Services\AcrylicMaterialService.cs" />
     <Compile Include="Services\IClashBackend.cs" />
