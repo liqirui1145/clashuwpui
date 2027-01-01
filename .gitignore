@@ -11,6 +11,8 @@ tools/*
 
 # Third-party binaries / geo data (shipped via releases or downloaded per README)
 dist/*.appxbundle
+dist/*_install.zip
+dist/*_Setup.exe
 dist/ClashUwpUI.exe
 dist/Dependencies/
 dist/*.cer

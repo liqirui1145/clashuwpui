@@ -21,6 +21,7 @@
 - **定时节点巡检（1.10 起）**：设置页里能打开“定时巡检全部节点”，自己定间隔（1–1440 分钟）、测试网址、以及“稍后提醒”默认时长（默认 30 分钟）；默认每 10 分钟测一次 gstatic。到点后台会把当前策略组里的全部节点测一遍；如果当前节点超时或打不开，会发一条 **Windows 系统 Toast 通知**（进操作中心），写着当前节点不可用和延迟最低的可用节点，下面两个按钮：左边“稍后提醒”（点了直接按设置里的默认时长静默，不再弹窗，到期后仍不可用会再次提醒）、右边“立即切换”（点了真的把节点切到推荐的那个）。点通知正文会打开主界面。同一个故障节点在恢复/换节点前只提醒一次。
 - **外观美化（1.11 起）**：设置页新增“外观”分区：主题（跟随系统 / 浅色 / 深色）、强调色（跟随系统或 7 种预设色）、背景图（本地 jpg/jpeg/png/bmp，自动生成降采样缩略图；仅首页 / 全应用、铺满 / 适应、图片不透明度、遮罩强度、清除背景图）、节点卡片密度（标准 / 紧凑）、显示节点协议标签、显示当前节点标记。全部立即生效并保存到 `LocalState\appearance.json`，不重启内核；硬规矩是统一 UWP 视觉风格，除单选圆点、开关拉杆按用户要求保留系统原生圆形/胶囊外，其余元素和框体一律 90° 直角。
 - **独立外观导航（1.12.4 起）**：设置页回退为 v1.11.7 的单页滚动布局（不再做二级导航切换）；“外观”保留为一级导航的独立页面（主题、强调色、背景图、导航栏跟随壁纸、节点卡片密度、节点标记开关）。
+- **离线安装器（1.12.5 起）**：发行一个单文件 `ClashUwpUI_1.12.5.0_x64_Setup.exe`。界面全部用 Win32 原生控件（STATIC / BUTTON / EDIT / 进度条），内嵌开发证书、appxbundle 与 x64 依赖，不联网。证书未受信任时只对“导入证书”这一步弹一次 UAC，装包仍以当前登录用户执行（装出来还是原来的 UWP Appx）；证书已信任时直接静默跳过 UAC。支持全新安装与保留数据的原位更新，完成后可自动启动，日志写 `%TEMP%\ClashUwpUI-Setup.log`。
 - **TUN 模式**：由 mihomo 建一张虚拟网卡，接管整台机器的 TCP / UDP 流量，不依赖系统代理。支持 gVisor / system / mixed 三种协议栈。1.8.2 版本把这部分控制逻辑重写了一遍，会自动清理残留的“幽灵网卡”、自动自愈，界面上也会清楚显示“正在启动 / 已启用 / 启动失败原因 / 已关闭”。数据转发仍然用 mihomo 自己的用户态网络栈，我们没有自己重写 TCP/IP。细节写在 [docs/tun-fix-journal-1.8.2.md](docs/tun-fix-journal-1.8.2.md)。
 - **托盘常驻**：关掉主窗口不是退出，后台和内核还在跑，系统托盘保留一个图标。点图标打开主界面，右键可以切系统代理、切 TUN、退出。
 - **低内存 + 直角外观**：界面是 90° 直角风格；关掉主窗口后，后台 + mihomo 实测加起来大约只占 **37.6 MB** 内存。
@@ -36,10 +37,12 @@
 
 | 路径 | 是啥 |
 | --- | --- |
-| `dist/ClashUwpUI_1.12.4.0_x64.appxbundle` | 已经签好名的 UWP 安装包（里面带 UWP 界面、裁剪后的后台 exe、mihomo、wintun、geodata） |
+| `dist/ClashUwpUI_1.12.5.0_x64_Setup.exe` | **单文件离线安装器**（1.12.5 起）：Win32 原生控件界面，内嵌证书、appxbundle、x64 依赖；双击即装/升级，需要时只对证书导入弹一次 UAC |
+| `dist/ClashUwpUI_1.12.5.0_x64.appxbundle` | 已经签好名的 UWP 安装包（里面带 UWP 界面、裁剪后的后台 exe、mihomo、wintun、geodata） |
 | `dist/Dependencies/x64/` | 运行时依赖（.NET Native、VCLibs 等） |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发用的签名证书（公钥） |
-| `dist/Install.ps1` | 一键安装脚本 |
+| `installer/` | 离线安装器源码（`Program.cs` 直接 P/Invoke Win32 API 建控件、`app.manifest`、`build.ps1`） |
+| `dist/Install.ps1` | 备用一键安装脚本（与安装器同一套逻辑） |
 | `src/ClashUwpUI/` | UWP 界面的源码 |
 | `backend/ClashUwpUI.Backend/` | 后台程序的源码（负责配置、托管 mihomo、订阅下载、系统代理等） |
 | `backend/payload/` | 官方 `mihomo.exe`、`wintun.dll` 和 `geodata\` |
@@ -51,13 +54,29 @@
 
 ## 三、怎么安装
 
-用 PowerShell 右键运行：
+### 方式一：双击安装器（推荐，1.12.5 起）
+
+下载发行页的 `ClashUwpUI_1.12.5.0_x64_Setup.exe`，双击 → 点“开始安装”。
+
+- 首次在某台电脑安装且证书未受信任：只对“导入开发证书”这一步弹一次 UAC（管理员授权）；装包仍以当前登录用户执行，装出来还是原来的 UWP Appx。
+- 证书已受信任时：不再弹 UAC，直接安装/原位更新（保留订阅、外观等数据）并启动。
+- 全程离线：证书、appxbundle、x64 依赖（.NET Native 2.2 / VCLibs）都内嵌在这一个 EXE 里。
+- 失败会显示原因并写入 `%TEMP%\ClashUwpUI-Setup.log`。
+- 界面全部是 Win32 原生控件（STATIC / BUTTON / EDIT / msctls_progress32），没有 WinForms / WPF。
+
+> 安装器 EXE 和 Appx 都用同一张开发证书签名。目标电脑还没信任这张证书时，SmartScreen/UAC 可能先提示“未知发布者”，点“更多信息 → 仍要运行”即可；这是自签证书免费方案的固有提示。要完全去掉这类首次提示，只能走 Microsoft Store 或购买受信任代码签名证书。
+
+![安装器界面](installer/screenshot.png)
+
+### 方式二：PowerShell 脚本
+
+把 `ClashUwpUI_1.12.5.0_x64_install.zip` 解压后，用管理员 PowerShell 运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 ```
 
-脚本会做这几件事：请求一次管理员权限 → 把开发证书导入本机“受信任人”存储 → 装依赖（系统里已有更高版本就跳过）→ 注册安装包并启动。
+脚本与安装器做同一套事：把开发证书导入本机“受信任人”存储 → 装依赖（系统里已有更高版本就跳过）→ 注册安装包并启动。
 
 几个容易踩坑的点：
 
@@ -65,6 +84,14 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 - 可以安装的是 `.appxbundle` + `Dependencies`，不是那个裸的 exe。
 - 开发证书是自签名的，别的机器上装的时候脚本会把它导入那台机器的“受信任人”。
 - 开 TUN（或启动时 TUN 就是开的）会弹一次 UAC，确认后由管理员模式的后台接管 mihomo；取消授权就退回“标准权限 + TUN 关闭”。
+
+### 自己构建安装器
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File D:\ClashUwpUI\installer\build.ps1 -Version 1.12.5
+```
+
+需要先在 `dist\` 里有同版本的 `.appxbundle`、`ClashUwpUI-Dev.cer` 和 `Dependencies\x64\` 三个依赖包。脚本用系统自带 `csc.exe` 编译，产出 `dist\ClashUwpUI_<版本>_x64_Setup.exe`，并用开发证书给 EXE 签名。
 
 ---
 
@@ -173,6 +200,16 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 - 同一故障节点连续巡检两次：推荐节点因延迟波动从 HKT 家宽变成 HKT 商宽，但系统通知只发了一次（去重）；节点恢复正常或换节点后去重状态重置。旧版（1.10.1–1.10.3）曾用托盘气泡或自绘窗口，1.10.4 起改为 Windows 系统 Toast。
 - 保存巡检设置不会重启内核（mihomo PID 不变）。开关关闭→保存→再开启→保存，状态和 `settings.json` 都能正确持久化。
 
+### 离线安装器（1.12.5）
+
+- 单文件 `ClashUwpUI_1.12.5.0_x64_Setup.exe` 实测 47.76 MiB，已用开发证书 `CN=ClashUwpUI Dev` 签名；内嵌 `ClashUwpUI_1.12.5.0_x64.appxbundle`（43,751,235 字节）、`ClashUwpUI-Dev.cer` 和三个 x64 依赖（.NET Native Framework 2.2、Runtime 2.2、VCLibs 14.00），不联网。
+- 界面用 C# 直接 P/Invoke `user32/gdi32/comctl32`：窗口、STATIC、BUTTON、EDIT、`msctls_progress32` 都是 Win32 原生控件；带 Common Controls v6 视觉样式和 DPI 感知清单。没有 WinForms、WPF 或第三方 UI 库。
+- 实测（Windows 10 19045 x64，以普通用户权限启动）：在证书已受信任的情况下点击“开始安装”，自动跳过 UAC → 装依赖（已装更高版本则跳过）→ 1.12.4 → 1.12.5 **原位更新成功**（`UPDATE_OK`，AppX 部署约 41 秒）→ 自动启动 ClashUwpUI。
+- 数据保留实测：升级前后 `LocalState\appearance.json` 与 `Backend\settings.json` 的 SHA256 完全一致；升级后 `state.json` 为 `app_version=1.12.5`、`backend=running`、`tun_enabled=false`、`tun_phase=disabled`。
+- 权限拆分：EXE 以 `asInvoker` 启动；仅当开发证书不在 `LocalMachine\TrustedPeople` 且当前也不是管理员时，才以 `runas` 拉起自身 `--cert-only` 子进程，子进程只做证书导入后退出；装包仍由原进程以当前登录用户执行（遇到“标准用户 + 另填管理员凭据”的情况，包也注册给当前登录用户）。取消 UAC 会提示“已取消管理员授权，证书未导入”。
+- 更新策略沿用手动脚本：优先 `Add-AppxPackage -ForceUpdateFromAnyVersion -ForceApplicationShutdown` 保留数据；失败才回退卸载重装。安装器写日志到 `%TEMP%\ClashUwpUI-Setup.log`，并在 UI 日志框实时显示 PowerShell 输出（stdout UTF-8 / stderr 按系统 OEM 代码页解码，避免中文乱码）。
+- 实测注意：AppX 更新会先要求关闭正在运行的旧版应用；依赖包的安装如果在这之前执行、而旧应用正占用资源，会报 `0x80073D02` 并被跳过。系统里通常已带这些依赖（1.12.5 实测时依赖被跳过，主包更新正常）。全新机器上应用未运行，依赖会正常安装。
+
 ### 设置布局变更记录（1.12.4 回退到 v1.11.7 风格）
 
 - 1.12.0–1.12.3 曾把“设置”做成原位替换一级导航的二级导航（含返回箭头、搜索框、分类列表与空白返回面板）。用户试用后决定回退。
@@ -216,6 +253,7 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 - 规则只显示前 500 条、连接最多列 150 条、日志保留最近 300 条。
 - 不支持规则编辑、配置文件合并界面、订阅定时更新、节点延迟排序等；改端口 / 网络设置要手动点“应用并重启内核”。
 - 只支持 x64；是开发签名包，没上 Microsoft Store。
+- **离线安装器**：首次运行可能因开发证书尚未被信任而出现 SmartScreen“未知发布者”提示；证书导入按需弹一次 UAC（取消即不继续）。学校 / 公司电脑若禁止侧载 Appx，仍需管理员放开策略。同版本号重装仍会退化为卸载后重装并清空应用数据，升级请递增版本号。
 - mihomo 走其上游 GPL-3.0；Wintun 按 WireGuard LLC 的预编译二进制许可随包分发（`Backend\wintun.LICENSE.txt`）。详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ---
