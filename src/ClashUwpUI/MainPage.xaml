@@ -81,6 +81,37 @@
             Foreground="{ThemeResource ClashTextPrimaryBrush}"
             SelectionChanged="RootNav_SelectionChanged">
 
+            <!--
+                进入“设置”后，一级导航栏原位替换为二级导航栏：
+                顶部返回箭头 + 搜索框，下面是设置大类菜单项（由 MainPage 代码动态填充）。
+                返回后恢复一级导航并清空右侧内容，只保留主题底色/已设壁纸。
+            -->
+            <NavigationView.PaneHeader>
+                <StackPanel x:Name="SettingsPaneHeader" Visibility="Collapsed" Spacing="6" Margin="0,0,0,4">
+                    <Button
+                        x:Name="SettingsPaneBackButton"
+                        Click="SettingsPaneBack_Click"
+                        Background="Transparent"
+                        BorderThickness="0"
+                        Padding="12,8,12,8"
+                        HorizontalAlignment="Stretch"
+                        HorizontalContentAlignment="Left"
+                        AutomationProperties.Name="返回">
+                        <StackPanel Orientation="Horizontal" Spacing="12">
+                            <FontIcon Glyph="&#xE72B;" FontSize="16" FontFamily="{StaticResource ClashIconFontFamily}" Foreground="{ThemeResource ClashTextPrimaryBrush}"/>
+                            <TextBlock Text="设置" Style="{StaticResource ClashSubtitleTextStyle}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <AutoSuggestBox
+                        x:Name="SettingsSearchBox"
+                        Margin="12,0,12,0"
+                        PlaceholderText="查找设置"
+                        QueryIcon="Find"
+                        TextChanged="SettingsSearchBox_TextChanged"
+                        AutomationProperties.Name="查找设置"/>
+                </StackPanel>
+            </NavigationView.PaneHeader>
+
             <!-- 规范：NavigationView 的 MenuItems / 图标使用 Segoe MDL2 Assets。 -->
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Name="HomeNavItem" Content="首页" Tag="home" IsSelected="True">
@@ -121,6 +152,11 @@
                 <NavigationViewItem x:Name="SettingsNavItem" Content="设置" Tag="settings">
                     <NavigationViewItem.Icon>
                         <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE713;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem x:Name="AppearanceNavItem" Content="外观" Tag="appearance">
+                    <NavigationViewItem.Icon>
+                        <FontIcon FontFamily="{StaticResource ClashIconFontFamily}" Glyph="&#xE790;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <NavigationViewItem x:Name="AboutNavItem" Content="关于" Tag="about">

@@ -54,6 +54,9 @@ namespace ClashUwpUI
         /// <summary>UI 内容根；同时作为实际主题和 Dispatcher 的来源。</summary>
         internal FrameworkElement ThemeRoot { get; private set; }
 
+        /// <summary>由 MainPage 注入：按 tag 切换主导航（供设置页返回箭头等子页面使用）。</summary>
+        internal Action<string> NavigationRequested { get; set; }
+
         private static void OnAppUnhandledException(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
         {
             LogCrash("UnhandledException", e.Exception ?? new Exception(e.Message));
