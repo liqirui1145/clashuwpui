@@ -269,6 +269,20 @@
                     </controls:SettingRow>
 
                     <controls:SettingRow
+                        Title="稍后提醒时长（分钟）"
+                        Description="点提醒弹窗里的“稍后提醒”后，多少分钟内不再弹窗；默认 30，可填 1–1440。"
+                        Glyph="&#xE823;">
+                        <controls:SettingRow.SettingContent>
+                            <TextBox
+                                Width="240"
+                                Style="{StaticResource ClashTextBoxStyle}"
+                                InputScope="Number"
+                                Text="{x:Bind ViewModel.NodeCheckSnoozeText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                AutomationProperties.Name="稍后提醒时长（分钟）"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
                         Title="巡检测试网址"
                         Description="巡检时用这个地址测试每个节点的延迟；建议使用返回 204 的 http/https 地址。"
                         Glyph="&#xE71B;">

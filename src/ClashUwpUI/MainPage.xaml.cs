@@ -50,6 +50,12 @@ namespace ClashUwpUI
 
             // 启动 Win32 后台宿主（FullTrustProcessLauncher）并开始轮询内核状态。
             await ViewModel.StartAsync();
+            app.IsUiReady = true;
+            var pendingToastArgument = app.TakePendingToastArgument();
+            if (!string.IsNullOrEmpty(pendingToastArgument))
+            {
+                await ViewModel.SendNodeAlertActionAsync(pendingToastArgument);
+            }
 
             if (_shellInitialized)
             {

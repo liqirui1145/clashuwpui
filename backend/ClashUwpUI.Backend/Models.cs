@@ -24,6 +24,8 @@ public sealed class AppSettings
     public bool NodeCheckEnabled { get; set; } = true;
     public int NodeCheckIntervalMinutes { get; set; } = 10;
     public string NodeCheckUrl { get; set; } = "http://www.gstatic.com/generate_204";
+    public int NodeCheckSnoozeMinutes { get; set; } = 30;
+    public DateTime NodeCheckSnoozeUntilUtc { get; set; } = DateTime.MinValue;
 
     public AppSettings Clone() => (AppSettings)MemberwiseClone();
 }

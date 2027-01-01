@@ -56,6 +56,7 @@ namespace ClashUwpUI.ViewModels
         private bool _quickToolsNoticeDismissRequested;
         private bool _nodeCheckEnabled;
         private string _nodeCheckIntervalText = "10";
+        private string _nodeCheckSnoozeText = "30";
         private string _nodeCheckUrl = "";
         private bool _nodeCheckDirty;
         private string _nodeCheckSummaryText = "未启用定时巡检";
@@ -121,7 +122,7 @@ namespace ClashUwpUI.ViewModels
         private string _osInfoText = "—";
         private string _runModeText = "—";
         private bool _autostartEnabled;
-        private string _appVersionShort = "v1.10.1";
+        private string _appVersionShort = "v1.10.4";
 
         // 首页“IP 纯净度检测”（本地多源评估，口径参考 cleanip.io/scoring）
         private readonly ObservableCollection<PurityFactorViewModel> _purityFactors = new ObservableCollection<PurityFactorViewModel>();
@@ -956,6 +957,13 @@ namespace ClashUwpUI.ViewModels
                     _nodeCheckIntervalText = intervalText;
                     OnPropertyChanged(nameof(NodeCheckIntervalText));
                 }
+                var snooze = nc.SnoozeMinutes > 0 ? nc.SnoozeMinutes : 30;
+                var snoozeText = snooze.ToString(CultureInfo.InvariantCulture);
+                if (_nodeCheckSnoozeText != snoozeText)
+                {
+                    _nodeCheckSnoozeText = snoozeText;
+                    OnPropertyChanged(nameof(NodeCheckSnoozeText));
+                }
                 var url = nc.Url ?? "";
                 if (_nodeCheckUrl != url)
                 {
@@ -1066,7 +1074,7 @@ namespace ClashUwpUI.ViewModels
             OsInfoText = string.IsNullOrEmpty(sys.OsBuild) ? osName : osName + " · " + sys.OsBuild;
             RunModeText = sys.Elevated ? "管理员模式" : "标准模式";
             AutostartEnabled = sys.Autostart;
-                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.10.1" : "v" + sys.AppVersion;
+                AppVersionShortText = string.IsNullOrEmpty(sys.AppVersion) ? "v1.10.4" : "v" + sys.AppVersion;
         }
 
         private static string FormatCoreDisplayVersion(string raw)
@@ -1191,6 +1199,11 @@ namespace ClashUwpUI.ViewModels
                 AppendUiLog("节点巡检间隔必须是 1–1440 之间的整数（分钟）。");
                 return;
             }
+            if (!int.TryParse((_nodeCheckSnoozeText ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var snoozeMinutes) || snoozeMinutes < 1 || snoozeMinutes > 1440)
+            {
+                AppendUiLog("稍后提醒时长必须是 1–1440 之间的整数（分钟）。");
+                return;
+            }
             var url = (_nodeCheckUrl ?? "").Trim();
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
@@ -1203,6 +1216,7 @@ namespace ClashUwpUI.ViewModels
             var cmd = CreateCommand("set_node_check");
             cmd.Add("enabled", JsonValue.CreateBooleanValue(_nodeCheckEnabled));
             cmd.Add("interval_minutes", JsonValue.CreateNumberValue(minutes));
+            cmd.Add("snooze_minutes", JsonValue.CreateNumberValue(snoozeMinutes));
             cmd.Add("url", JsonValue.CreateStringValue(url));
             await SendCommandAsync(cmd);
         }
@@ -1211,6 +1225,22 @@ namespace ClashUwpUI.ViewModels
         {
             AppendUiLog("已请求立即巡检全部节点。");
             await SendCommandAsync(CreateCommand("node_check_now"));
+        }
+
+        /// <summary>处理 Windows Toast 按钮带来的动作参数（action=snooze / action=switch）。</summary>
+        public async Task SendNodeAlertActionAsync(string argument)
+        {
+            if (string.IsNullOrEmpty(argument)) return;
+
+            string action;
+            if (argument.IndexOf("switch", StringComparison.OrdinalIgnoreCase) >= 0) action = "switch";
+            else if (argument.IndexOf("snooze", StringComparison.OrdinalIgnoreCase) >= 0) action = "snooze";
+            else return;
+
+            var cmd = CreateCommand("node_alert_action");
+            cmd.Add("action", JsonValue.CreateStringValue(action));
+            AppendUiLog(action == "switch" ? "已收到系统通知动作：立即切换推荐节点。" : "已收到系统通知动作：稍后提醒。");
+            await SendCommandAsync(cmd);
         }
 
         public void ToggleIpVisibility()
@@ -1439,6 +1469,11 @@ namespace ClashUwpUI.ViewModels
                 AppendUiLog("节点巡检间隔必须是 1–1440 之间的整数（分钟）。");
                 return;
             }
+            if (!int.TryParse((_nodeCheckSnoozeText ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var nodeCheckSnoozeMinutes) || nodeCheckSnoozeMinutes < 1 || nodeCheckSnoozeMinutes > 1440)
+            {
+                AppendUiLog("稍后提醒时长必须是 1–1440 之间的整数（分钟）。");
+                return;
+            }
             var nodeCheckUrl = (_nodeCheckUrl ?? "").Trim();
             if (!Uri.TryCreate(nodeCheckUrl, UriKind.Absolute, out var nodeCheckUri) ||
                 (nodeCheckUri.Scheme != Uri.UriSchemeHttp && nodeCheckUri.Scheme != Uri.UriSchemeHttps))
@@ -1459,6 +1494,7 @@ namespace ClashUwpUI.ViewModels
             cmd.Add("tun_stack", JsonValue.CreateStringValue(TunStackFromIndex(_tunStackIndex)));
             cmd.Add("node_check_enabled", JsonValue.CreateBooleanValue(_nodeCheckEnabled));
             cmd.Add("node_check_interval_minutes", JsonValue.CreateNumberValue(nodeCheckMinutes));
+            cmd.Add("node_check_snooze_minutes", JsonValue.CreateNumberValue(nodeCheckSnoozeMinutes));
             cmd.Add("node_check_url", JsonValue.CreateStringValue(nodeCheckUrl));
             _settingsDirty = false;
             _nodeCheckDirty = false;
@@ -1517,6 +1553,19 @@ namespace ClashUwpUI.ViewModels
                 value = value ?? "";
                 if (_nodeCheckIntervalText == value) return;
                 _nodeCheckIntervalText = value;
+                _nodeCheckDirty = true;
+                OnPropertyChanged();
+            }
+        }
+
+        public string NodeCheckSnoozeText
+        {
+            get => _nodeCheckSnoozeText;
+            set
+            {
+                value = value ?? "";
+                if (_nodeCheckSnoozeText == value) return;
+                _nodeCheckSnoozeText = value;
                 _nodeCheckDirty = true;
                 OnPropertyChanged();
             }

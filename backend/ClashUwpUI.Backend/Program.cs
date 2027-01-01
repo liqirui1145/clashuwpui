@@ -194,7 +194,7 @@ internal sealed class BackendHost
 
     private static readonly string[] ValidLogLevels = { "debug", "info", "warning", "error", "silent" };
     private static readonly string[] ValidModes = { "rule", "global", "direct" };
-    private const string AppVersion = "1.10.1";
+    private const string AppVersion = "1.10.4";
     private const int IpRefreshSeconds = 300;
     private const string IpInfoEndpoint = "https://ipwho.is/";
     private const int PurityRefreshSeconds = 300;
@@ -315,6 +315,7 @@ internal sealed class BackendHost
     private bool _nodeCheckCurrentOk = true;
     private string _nodeCheckBestNode = "";
     private int _nodeCheckBestDelay = -1;
+    private readonly object _settingsSaveLock = new();
 
     public BackendHost(string[] args)
     {
@@ -1131,6 +1132,8 @@ internal sealed class BackendHost
         _settings.NodeCheckUrl = (_settings.NodeCheckUrl ?? "").Trim();
         if (_settings.NodeCheckIntervalMinutes < 1 || _settings.NodeCheckIntervalMinutes > 1440)
             _settings.NodeCheckIntervalMinutes = 10;
+        if (_settings.NodeCheckSnoozeMinutes < 1 || _settings.NodeCheckSnoozeMinutes > 1440)
+            _settings.NodeCheckSnoozeMinutes = 30;
         if (_settings.NodeCheckUrl.Length == 0 ||
             !Uri.TryCreate(_settings.NodeCheckUrl, UriKind.Absolute, out var nodeCheckUri) ||
             (nodeCheckUri.Scheme != Uri.UriSchemeHttp && nodeCheckUri.Scheme != Uri.UriSchemeHttps))
@@ -1146,7 +1149,10 @@ internal sealed class BackendHost
     {
         try
         {
-            AtomicWrite(_settingsPath, JsonSerializer.Serialize(_settings, JsonOptions));
+            lock (_settingsSaveLock)
+            {
+                AtomicWrite(_settingsPath, JsonSerializer.Serialize(_settings, JsonOptions));
+            }
         }
         catch (Exception ex)
         {
@@ -2018,12 +2024,27 @@ internal sealed class BackendHost
             case "set_node_check":
                 ApplyNodeCheckSettings(GetBool(root, "enabled", _settings.NodeCheckEnabled),
                     GetInt(root, "interval_minutes", _settings.NodeCheckIntervalMinutes),
-                    GetString(root, "url", _settings.NodeCheckUrl));
+                    GetString(root, "url", _settings.NodeCheckUrl),
+                    GetInt(root, "snooze_minutes", _settings.NodeCheckSnoozeMinutes));
                 break;
 
             case "node_check_now":
                 StartNodeCheck(true);
                 break;
+
+            case "node_alert_action":
+            {
+                var action = GetString(root, "action", "");
+                if (string.Equals(action, "snooze", StringComparison.OrdinalIgnoreCase))
+                {
+                    OnNodeAlertSnooze();
+                }
+                else if (string.Equals(action, "switch", StringComparison.OrdinalIgnoreCase))
+                {
+                    OnNodeAlertSwitch();
+                }
+                break;
+            }
 
             case "set_autostart":
                 HandleSetAutostart(GetBool(root, "enabled", false));
@@ -2359,6 +2380,13 @@ internal sealed class BackendHost
                 return;
             }
 
+            int nodeCheckSnooze = GetInt(root, "node_check_snooze_minutes", _settings.NodeCheckSnoozeMinutes);
+            if (nodeCheckSnooze < 1 || nodeCheckSnooze > 1440)
+            {
+                Log("error", "稍后提醒时长必须在 1–1440 分钟之间。");
+                return;
+            }
+
             string nodeCheckUrl = GetString(root, "node_check_url", _settings.NodeCheckUrl).Trim();
             if (!Uri.TryCreate(nodeCheckUrl, UriKind.Absolute, out var applyNodeCheckUri) ||
                 (applyNodeCheckUri.Scheme != Uri.UriSchemeHttp && applyNodeCheckUri.Scheme != Uri.UriSchemeHttps))
@@ -2393,12 +2421,15 @@ internal sealed class BackendHost
             _settings.TunStack = tunStack;
             var nodeCheckChanged = _settings.NodeCheckEnabled != nodeCheckEnabled ||
                 _settings.NodeCheckIntervalMinutes != nodeCheckInterval ||
+                _settings.NodeCheckSnoozeMinutes != nodeCheckSnooze ||
                 !string.Equals(_settings.NodeCheckUrl, nodeCheckUrl, StringComparison.Ordinal);
             _settings.NodeCheckEnabled = nodeCheckEnabled;
             _settings.NodeCheckIntervalMinutes = nodeCheckInterval;
+            _settings.NodeCheckSnoozeMinutes = nodeCheckSnooze;
             _settings.NodeCheckUrl = nodeCheckUrl;
             if (nodeCheckChanged)
             {
+                _settings.NodeCheckSnoozeUntilUtc = DateTime.MinValue;
                 lock (_nodeCheckLock)
                 {
                     _nodeCheckNextUtc = nodeCheckEnabled ? DateTime.UtcNow : DateTime.MaxValue;
@@ -4415,12 +4446,17 @@ internal sealed class BackendHost
 
     // ===================== 定时节点巡检 =====================
 
-    private void ApplyNodeCheckSettings(bool enabled, int intervalMinutes, string url)
+    private void ApplyNodeCheckSettings(bool enabled, int intervalMinutes, string url, int snoozeMinutes)
     {
         url = (url ?? "").Trim();
         if (intervalMinutes < 1 || intervalMinutes > 1440)
         {
             Log("error", "节点巡检间隔必须在 1–1440 分钟之间。");
+            return;
+        }
+        if (snoozeMinutes < 1 || snoozeMinutes > 1440)
+        {
+            Log("error", "稍后提醒时长必须在 1–1440 分钟之间。");
             return;
         }
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
@@ -4432,7 +4468,9 @@ internal sealed class BackendHost
 
         _settings.NodeCheckEnabled = enabled;
         _settings.NodeCheckIntervalMinutes = intervalMinutes;
+        _settings.NodeCheckSnoozeMinutes = snoozeMinutes;
         _settings.NodeCheckUrl = url;
+        _settings.NodeCheckSnoozeUntilUtc = DateTime.MinValue;
         lock (_nodeCheckLock)
         {
             _nodeCheckNextUtc = enabled ? DateTime.UtcNow.AddSeconds(1) : DateTime.MaxValue;
@@ -4449,7 +4487,7 @@ internal sealed class BackendHost
         }
         SaveSettings();
         Log("info", enabled
-            ? $"节点巡检设置已保存：已启用，每 {intervalMinutes} 分钟，测试网址 {url}。"
+            ? $"节点巡检设置已保存：已启用，每 {intervalMinutes} 分钟，稍后提醒默认 {snoozeMinutes} 分钟，测试网址 {url}。"
             : "节点巡检设置已保存：已关闭。");
     }
 
@@ -4591,29 +4629,52 @@ internal sealed class BackendHost
                     : directLike
                         ? $"当前节点「{currentNode}」为直连/拒绝策略，无需切换。"
                         : $"当前节点「{currentNode}」正常（{currentDelay} ms）。";
+                bool hadSnooze = false;
                 lock (_nodeCheckLock)
                 {
                     _nodeCheckLastAlertKey = "";
+                    if (_settings.NodeCheckSnoozeUntilUtc != DateTime.MinValue)
+                    {
+                        _settings.NodeCheckSnoozeUntilUtc = DateTime.MinValue;
+                        hadSnooze = true;
+                    }
                 }
+                if (hadSnooze) SaveSettings();
             }
             else
             {
                 state = "alert";
-                message = bestDelay > 0
+                var baseMessage = bestDelay > 0
                     ? $"当前节点「{currentNode}」不可用（超时或无法访问），建议切换到延迟最低的可用节点「{bestNode}」（{bestDelay} ms）。"
                     : $"当前节点「{currentNode}」不可用（超时或无法访问），且本次没有找到可用的替代节点。";
-                // 同一故障节点只提醒一次；恢复健康或用户换了节点后才重新允许提醒。
-                var alertKey = currentNode ?? "";
-                bool shouldNotify;
+                message = baseMessage;
+                bool snoozed;
+                DateTime snoozeUntil;
                 lock (_nodeCheckLock)
                 {
-                    shouldNotify = _nodeCheckLastAlertKey != alertKey;
-                    if (shouldNotify) _nodeCheckLastAlertKey = alertKey;
+                    snoozeUntil = _settings.NodeCheckSnoozeUntilUtc;
+                    snoozed = snoozeUntil > DateTime.UtcNow;
                 }
-                if (shouldNotify)
+                if (snoozed)
                 {
-                    var shown = _tray != null && _tray.ShowNotification("ClashUwpUI 节点提醒", message);
-                    Log(shown ? "warning" : "info", (shown ? "已发送系统通知：" : "节点异常（系统通知未能显示）：") + message);
+                    message = baseMessage + $"（提醒已推迟至 {snoozeUntil.ToLocalTime():HH:mm}）";
+                    Log("info", $"当前节点不可用，但处于“稍后提醒”期间（至 {snoozeUntil.ToLocalTime():HH:mm}），本次不弹窗。");
+                }
+                else
+                {
+                    // 同一故障节点只提醒一次；恢复健康或用户换了节点后才重新允许提醒。
+                    var alertKey = currentNode ?? "";
+                    bool shouldNotify;
+                    lock (_nodeCheckLock)
+                    {
+                        shouldNotify = _nodeCheckLastAlertKey != alertKey;
+                        if (shouldNotify) _nodeCheckLastAlertKey = alertKey;
+                    }
+                    if (shouldNotify)
+                    {
+                        var shown = ShowNodeAlertToast("ClashUwpUI 节点提醒", message);
+                        Log(shown ? "warning" : "info", (shown ? "已发送 Windows 系统通知（稍后提醒 / 立即切换）：" : "节点异常（系统通知未能发送）：") + message);
+                    }
                 }
             }
 
@@ -4650,6 +4711,141 @@ internal sealed class BackendHost
         }
     }
 
+    private bool ShowNodeAlertToast(string title, string message)
+    {
+        try
+        {
+            var family = GetPackageFamilyName();
+            if (string.IsNullOrEmpty(family))
+            {
+                Log("warning", "无法确定包 FamilyName，不能发送 Windows 系统通知。");
+                return false;
+            }
+            var aumid = family + "!App";
+            var xmlPath = Path.Combine(_stateDir, "node-alert-toast.xml");
+            var scriptPath = Path.Combine(_stateDir, "node-alert-toast.ps1");
+            var xml =
+                "<toast launch=\"action=open\" activationType=\"foreground\">" +
+                "<visual><binding template=\"ToastGeneric\"><text>" + System.Security.SecurityElement.Escape(title) + "</text><text>" + System.Security.SecurityElement.Escape(message) + "</text></binding></visual>" +
+                "<actions><action content=\"稍后提醒\" arguments=\"action=snooze\" activationType=\"foreground\"/>" +
+                "<action content=\"立即切换\" arguments=\"action=switch\" activationType=\"foreground\"/></actions></toast>";
+            File.WriteAllText(xmlPath, xml, new UTF8Encoding(false));
+            var script = string.Join("\n", new[]
+            {
+                "param([string]$XmlPath,[string]$Aumid)",
+                "$ErrorActionPreference='Stop'",
+                "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null",
+                "[Windows.UI.Notifications.ToastNotification, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null",
+                "[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null",
+                "$xml = Get-Content -Raw -Encoding UTF8 $XmlPath",
+                "$doc = New-Object Windows.Data.Xml.Dom.XmlDocument",
+                "$doc.LoadXml($xml)",
+                "$toast = New-Object Windows.UI.Notifications.ToastNotification $doc",
+                "$notifier = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($Aumid)",
+                "$notifier.Show($toast)"
+            });
+            File.WriteAllText(scriptPath, script, new UTF8Encoding(true));
+            var psi = new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\" -XmlPath \"{xmlPath}\" -Aumid \"{aumid}\"",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8
+            };
+            using var p = Process.Start(psi);
+            if (p == null) return false;
+            if (!p.WaitForExit(15000))
+            {
+                try { p.Kill(); } catch { }
+                Log("warning", "发送 Windows 系统通知超时。");
+                return false;
+            }
+            var stderr = p.StandardError.ReadToEnd();
+            if (p.ExitCode != 0)
+            {
+                Log("warning", "发送 Windows 系统通知失败：" + (string.IsNullOrWhiteSpace(stderr) ? "exit " + p.ExitCode : stderr.Trim()));
+                return false;
+            }
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log("warning", "发送 Windows 系统通知失败：" + ex.Message);
+            return false;
+        }
+    }
+
+    private void OnNodeAlertSnooze()
+    {
+        var minutes = Math.Max(1, Math.Min(1440, _settings.NodeCheckSnoozeMinutes));
+        var until = DateTime.UtcNow.AddMinutes(minutes);
+        lock (_nodeCheckLock)
+        {
+            _settings.NodeCheckSnoozeUntilUtc = until;
+            _nodeCheckLastAlertKey = "";
+        }
+        SaveSettings();
+        Log("info", $"节点提醒已推迟 {minutes} 分钟，至 {until.ToLocalTime():HH:mm:ss}。");
+    }
+
+    private void OnNodeAlertSwitch()
+    {
+        string groupName;
+        string bestNode;
+        lock (_nodeCheckLock)
+        {
+            groupName = _selectedGroup;
+            bestNode = _nodeCheckBestNode;
+        }
+        if (string.IsNullOrEmpty(groupName) || string.IsNullOrEmpty(bestNode))
+        {
+            Log("warning", "没有可切换的推荐节点。");
+            return;
+        }
+        var group = _groups.FirstOrDefault(g => string.Equals(g.Name, groupName, StringComparison.Ordinal));
+        if (group == null || !group.Members.Any(m => string.Equals(m.Name, bestNode, StringComparison.Ordinal)))
+        {
+            Log("warning", $"推荐节点「{bestNode}」已不在当前策略组“{groupName}”中，取消切换。");
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var body = JsonSerializer.Serialize(new { name = bestNode });
+                var ok = await SendControllerAsync(HttpMethod.Put, "/proxies/" + Uri.EscapeDataString(groupName), body).ConfigureAwait(false);
+                if (!ok)
+                {
+                    Log("warning", $"切换到推荐节点「{bestNode}」失败：控制器返回错误。");
+                    return;
+                }
+                lock (_nodeCheckLock)
+                {
+                    _nodeCheckLastAlertKey = "";
+                    _nodeCheckState = "ok";
+                    _nodeCheckMessage = $"已切换到推荐节点「{bestNode}」。";
+                    _nodeCheckLastAt = DateTime.Now;
+                    _nodeCheckCurrentNode = bestNode;
+                    _nodeCheckCurrentOk = true;
+                    _nodeCheckCurrentDelay = _nodeCheckBestDelay;
+                    _nodeCheckBestNode = "";
+                    _nodeCheckBestDelay = -1;
+                    if (_settings.NodeCheckEnabled) _nodeCheckNextUtc = DateTime.UtcNow.AddSeconds(1);
+                }
+                Log("info", $"已根据节点巡检提醒切换到「{bestNode}」（策略组“{groupName}”）。");
+            }
+            catch (Exception ex)
+            {
+                Log("warning", "切换推荐节点失败：" + ex.Message);
+            }
+        });
+    }
+
     private object BuildNodeCheckSnapshot()
     {
         lock (_nodeCheckLock)
@@ -4667,7 +4863,11 @@ internal sealed class BackendHost
                 current_delay = _nodeCheckCurrentDelay,
                 current_ok = _nodeCheckCurrentOk,
                 best_node = _nodeCheckBestNode,
-                best_delay = _nodeCheckBestDelay
+                best_delay = _nodeCheckBestDelay,
+                snooze_minutes = _settings.NodeCheckSnoozeMinutes,
+                snooze_until = _settings.NodeCheckSnoozeUntilUtc == DateTime.MinValue
+                    ? ""
+                    : _settings.NodeCheckSnoozeUntilUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
             };
         }
     }

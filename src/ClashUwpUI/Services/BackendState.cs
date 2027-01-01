@@ -196,6 +196,7 @@ namespace ClashUwpUI.Services
                 {
                     result.NodeCheck.Enabled = Bool(nodeCheck, "enabled", true);
                     result.NodeCheck.IntervalMinutes = Int(nodeCheck, "interval_minutes", 10);
+                    result.NodeCheck.SnoozeMinutes = Int(nodeCheck, "snooze_minutes", 30);
                     result.NodeCheck.Url = Str(nodeCheck, "url", "http://www.gstatic.com/generate_204");
                     result.NodeCheck.State = Str(nodeCheck, "state", "idle");
                     result.NodeCheck.Message = Str(nodeCheck, "message", "");
@@ -533,6 +534,7 @@ namespace ClashUwpUI.Services
     {
         public bool Enabled { get; set; } = true;
         public int IntervalMinutes { get; set; } = 10;
+        public int SnoozeMinutes { get; set; } = 30;
         public string Url { get; set; } = "http://www.gstatic.com/generate_204";
         public string State { get; set; } = "idle";
         public string Message { get; set; } = "";
