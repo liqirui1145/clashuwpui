@@ -36,7 +36,7 @@
 
 | 路径 | 是啥 |
 | --- | --- |
-| `dist/ClashUwpUI_1.12.0.0_x64.appxbundle` | 已经签好名的 UWP 安装包（里面带 UWP 界面、裁剪后的后台 exe、mihomo、wintun、geodata） |
+| `dist/ClashUwpUI_1.12.3.0_x64.appxbundle` | 已经签好名的 UWP 安装包（里面带 UWP 界面、裁剪后的后台 exe、mihomo、wintun、geodata） |
 | `dist/Dependencies/x64/` | 运行时依赖（.NET Native、VCLibs 等） |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发用的签名证书（公钥） |
 | `dist/Install.ps1` | 一键安装脚本 |
@@ -173,7 +173,7 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 - 同一故障节点连续巡检两次：推荐节点因延迟波动从 HKT 家宽变成 HKT 商宽，但系统通知只发了一次（去重）；节点恢复正常或换节点后去重状态重置。旧版（1.10.1–1.10.3）曾用托盘气泡或自绘窗口，1.10.4 起改为 Windows 系统 Toast。
 - 保存巡检设置不会重启内核（mihomo PID 不变）。开关关闭→保存→再开启→保存，状态和 `settings.json` 都能正确持久化。
 
-### 设置二级导航与搜索（1.12）
+### 设置二级导航与搜索（1.12–1.12.3）
 
 - 点一级导航“设置”后，不是再多出一列侧栏，而是**一级导航栏原位替换为二级导航栏**：顶部是“← 设置”返回按钮，下面是“查找设置”搜索框（AutoSuggestBox，QueryIcon=Find），再下面是 5 个带 Segoe MDL2 图标的设置大类（内核与端口 / 网络与代理 / 定时巡检 / 快捷工具 / 内核控制），全部沿用 UWP NavigationView 原生菜单与选中强调色竖条样式。
 - 点大类后右侧只显示该类的设置内容；设置页自身不再带第二套左侧列表，避免“两列侧栏”割裂感。
@@ -181,6 +181,15 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 - 搜索框按分类名称与关键词实时过滤二级导航菜单；无匹配时右侧显示“没有找到匹配的设置，请换个关键词试试。”；清空搜索后恢复全部大类。
 - 实测（1.12.0，UIA 操作）：点“设置”后左侧导航项变为 5 个设置大类，右侧标题“内核与端口”与混和代理端口设置行出现；点“网络与代理”后右侧显示“系统代理绕过列表”；搜索“端口”后导航只剩“内核与端口”；点“返回”按钮后导航恢复 10 个一级项，右侧标题与“刷新状态”命令栏不再存在（右侧清空）。外观独立页仍可直接从一级导航进入，四个 ComboBox（主题、强调色、背景图显示范围、节点卡片密度）均存在。
 - 开发踩坑：
+
+- 1.12.3 细节修复（用户反馈）：① 二级导航不再清空重建 `NavigationView.MenuItems`，改为一级/二级菜单项只切换 `Visibility`，切换后旧选中项的蓝色竖条不再残留（实测点“外观”后仅“外观”`IsSelected=true`）；② 头部由 `PaneHeader`（被模板固定 40px 高、让出 40px 汉堡按钮宽度且会裁掉搜索框）改为 `PaneCustomContent`，返回按钮与分类项实测均为 **248×40**（与一级导航完全一致），搜索框实测可见（224×32）；③ 返回按钮改用无悬停底色的 `ClashPlainButtonStyle`，鼠标滑过不再出现灰色高亮框；④ 新增外观页开关“导航栏跟随壁纸”（默认开启，保存到 `appearance.json` 的 `NavBarFollowsBackground`）。
+
+### 导航栏跟随壁纸（1.12.2–1.12.3）
+
+- 一级导航栏与二级导航栏共用同一个 NavigationView 面板。外观页新增开关“导航栏跟随壁纸”（`NavBarFollowsBackground`，默认开启）：
+  - 开启且当前处于壁纸显示条件时：通过 `AcrylicMaterialService.SetBackgroundActive(true)` 把 `NavigationView*PaneBackground` 三个资源替换为透明画刷，导航栏与内容区一起透出同一张壁纸，并沿用背景图范围（仅首页/全应用/返回后的空白面板）、铺满/适应、图片不透明度和遮罩强度设置。
+  - 关闭或当前不在壁纸显示范围、高对比度模式时：恢复原有 Acrylic/主题背景（或高对比度系统色），导航栏保持原生外观。
+- 实测（1.12.3）：外观页 UIA 找到“导航栏跟随壁纸”开关，初始为 On；切换为 Off 后 `appearance.json` 写入 `"NavBarFollowsBackground":false`，再切回 On 写入 `true`；测试期间用户已设置的 `background.png` / `background-thumb.png` 与背景范围/不透明度/遮罩均保留。
 
 ### 外观美化与直角保障（1.11）
 

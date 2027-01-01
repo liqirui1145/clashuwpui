@@ -213,6 +213,20 @@
                     </controls:SettingRow>
 
                     <controls:SettingRow
+                        Title="导航栏跟随壁纸"
+                        Description="开启后，左侧导航栏（一级与二级）也会透出背景图，并沿用背景图的范围、铺满/适应、不透明度和遮罩设置；关闭后导航栏保持原有 Acrylic/主题背景。没有设置背景图时此开关不产生影响。"
+                        Glyph="&#xE790;">
+                        <controls:SettingRow.SettingContent>
+                            <ToggleSwitch
+                                Style="{StaticResource ClashToggleSwitchStyle}"
+                                IsOn="{x:Bind Appearance.NavBarFollowsBackground, Mode=TwoWay}"
+                                OnContent="开启"
+                                OffContent="关闭"
+                                AutomationProperties.Name="导航栏跟随壁纸"/>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
                         Title="节点卡片密度"
                         Description="调整代理页节点卡片的内边距：标准或紧凑；全部保持 90° 直角和无圆角。"
                         Glyph="&#xE8A9;">

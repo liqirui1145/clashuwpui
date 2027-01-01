@@ -171,6 +171,20 @@ namespace ClashUwpUI.Services
 
         public string MaskOpacityText => ((int)Math.Round(_data.MaskOpacityPercent)).ToString(CultureInfo.InvariantCulture) + "%";
 
+        /// <summary>背景图显示时，一级/二级导航栏是否一起透出壁纸并沿用其显示设置（用户可关闭，关闭后保持原生 Acrylic/主题背景）。</summary>
+        public bool NavBarFollowsBackground
+        {
+            get => _data.NavBarFollowsBackground;
+            set
+            {
+                if (_data.NavBarFollowsBackground == value) return;
+                _data.NavBarFollowsBackground = value;
+                Persist();
+                OnPropertyChanged();
+                RaiseChanged();
+            }
+        }
+
         public int CardDensityIndex
         {
             get => _data.CardDensityIndex;
@@ -534,6 +548,7 @@ namespace ClashUwpUI.Services
                 _data.BackgroundFitIndex = ClampInt(GetInt(obj, "BackgroundFit", 0), 0, 1);
                 _data.BackgroundOpacityPercent = ClampPercent(GetDouble(obj, "BackgroundOpacity", 35));
                 _data.MaskOpacityPercent = ClampPercent(GetDouble(obj, "MaskOpacity", 45));
+                _data.NavBarFollowsBackground = GetBool(obj, "NavBarFollowsBackground", true);
                 _data.CardDensityIndex = ClampInt(GetInt(obj, "CardDensity", 0), 0, 1);
                 _data.ShowProtocolTag = GetBool(obj, "ShowProtocolTag", true);
                 _data.ShowCurrentTag = GetBool(obj, "ShowCurrentTag", true);
@@ -556,6 +571,7 @@ namespace ClashUwpUI.Services
                 obj.Add("BackgroundFit", JsonValue.CreateNumberValue(_data.BackgroundFitIndex));
                 obj.Add("BackgroundOpacity", JsonValue.CreateNumberValue(_data.BackgroundOpacityPercent));
                 obj.Add("MaskOpacity", JsonValue.CreateNumberValue(_data.MaskOpacityPercent));
+                obj.Add("NavBarFollowsBackground", JsonValue.CreateBooleanValue(_data.NavBarFollowsBackground));
                 obj.Add("CardDensity", JsonValue.CreateNumberValue(_data.CardDensityIndex));
                 obj.Add("ShowProtocolTag", JsonValue.CreateBooleanValue(_data.ShowProtocolTag));
                 obj.Add("ShowCurrentTag", JsonValue.CreateBooleanValue(_data.ShowCurrentTag));
@@ -640,6 +656,7 @@ namespace ClashUwpUI.Services
             public int BackgroundFitIndex;
             public double BackgroundOpacityPercent = 35;
             public double MaskOpacityPercent = 45;
+            public bool NavBarFollowsBackground = true;
             public int CardDensityIndex;
             public bool ShowProtocolTag = true;
             public bool ShowCurrentTag = true;

@@ -69,7 +69,8 @@ namespace ClashUwpUI
             var item = new NavigationViewItem
             {
                 Content = name,
-                Tag = "settings:" + key
+                Tag = "settings:" + key,
+                Visibility = Visibility.Collapsed
             };
             item.Icon = new FontIcon
             {
@@ -78,6 +79,7 @@ namespace ClashUwpUI
             };
             _settingsMenuItems.Add(item);
             _settingsKeywords[key] = keywords;
+            RootNav.MenuItems.Add(item);
         }
 
         private void OnContentFrameNavigated(object sender, NavigationEventArgs e)
@@ -189,6 +191,10 @@ namespace ClashUwpUI
                 !appearance.IsHighContrast &&
                 (appearance.BackgroundScopeIndex == 1 || isHome || _blankContent);
 
+            // 一级/二级导航栏共用 NavigationView 面板背景：用户开启“导航栏跟随壁纸”且壁纸显示时，
+            // 面板透明，同步透出同一张壁纸并沿用范围、填充、不透明度与遮罩；关闭时保持原生 Acrylic/主题背景。
+            ((App)Application.Current).AcrylicMaterials.SetBackgroundActive(show && appearance.NavBarFollowsBackground);
+
             if (!show)
             {
                 AppBackgroundHost.Visibility = Visibility.Collapsed;
@@ -256,10 +262,13 @@ namespace ClashUwpUI
             _suppressSearch = false;
 
             _suppressNav = true;
-            RootNav.MenuItems.Clear();
+            foreach (NavigationViewItem item in _primaryMenuItems)
+            {
+                item.Visibility = Visibility.Collapsed;
+            }
             foreach (NavigationViewItem item in _settingsMenuItems)
             {
-                RootNav.MenuItems.Add(item);
+                item.Visibility = Visibility.Visible;
             }
             _suppressNav = false;
 
@@ -286,13 +295,19 @@ namespace ClashUwpUI
             SettingsSearchBox.Text = "";
             _suppressSearch = false;
 
-            RootNav.MenuItems.Clear();
+            foreach (NavigationViewItem item in _primaryMenuItems)
+            {
+                item.Visibility = Visibility.Visible;
+            }
+            RootNav.SelectedItem = null;
             foreach (NavigationViewItem item in _primaryMenuItems)
             {
                 item.IsSelected = false;
-                RootNav.MenuItems.Add(item);
             }
-            RootNav.SelectedItem = null;
+            foreach (NavigationViewItem item in _settingsMenuItems)
+            {
+                item.Visibility = Visibility.Collapsed;
+            }
             SettingsPaneHeader.Visibility = Visibility.Collapsed;
             _suppressNav = false;
 
@@ -334,10 +349,10 @@ namespace ClashUwpUI
             }
 
             _suppressNav = true;
-            RootNav.MenuItems.Clear();
-            foreach (NavigationViewItem item in filtered)
+            var visibleSet = new HashSet<NavigationViewItem>(filtered);
+            foreach (NavigationViewItem item in _settingsMenuItems)
             {
-                RootNav.MenuItems.Add(item);
+                item.Visibility = visibleSet.Contains(item) ? Visibility.Visible : Visibility.Collapsed;
             }
             _suppressNav = false;
 

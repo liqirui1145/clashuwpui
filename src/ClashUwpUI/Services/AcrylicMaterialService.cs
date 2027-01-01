@@ -38,6 +38,22 @@ namespace ClashUwpUI.Services
         private FrameworkElement _root;
         private bool _attached;
         private bool _hasTransparencyApi;
+        private bool _backgroundActive;
+
+        /// <summary>
+        /// 背景图显示期间（一级/二级导航共用同一个 NavigationView 面板），把面板背景设为透明，
+        /// 让导航栏与内容区一起遵循背景图的范围、铺满/适应、不透明度和遮罩设置。
+        /// 背景隐藏或高对比度时恢复原有 Acrylic/主题回退。
+        /// </summary>
+        public void SetBackgroundActive(bool active)
+        {
+            if (_backgroundActive == active)
+            {
+                return;
+            }
+            _backgroundActive = active;
+            Refresh();
+        }
 
         public void Attach(FrameworkElement root)
         {
@@ -111,6 +127,15 @@ namespace ClashUwpUI.Services
             if (_accessibility.HighContrast)
             {
                 RemoveExplicitFallback(resources);
+                return;
+            }
+
+            if (_backgroundActive)
+            {
+                foreach (var key in PaneBackgroundKeys)
+                {
+                    resources[key] = new SolidColorBrush(Colors.Transparent);
+                }
                 return;
             }
 
