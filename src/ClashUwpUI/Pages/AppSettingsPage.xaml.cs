@@ -8,7 +8,7 @@ using Windows.UI.Xaml.Navigation;
 
 namespace ClashUwpUI.Pages
 {
-    /// <summary>设置内容页：只负责右侧内容面板，左侧二级导航由 MainPage 在主导航栏原位替换显示。</summary>
+    /// <summary>应用设置页：把真实内核配置写入 MainViewModel 并发送到后台宿主。</summary>
     public sealed partial class AppSettingsPage : Page
     {
         private const string NoticeDismissedKey = "QuickToolsNoticeDismissed";
@@ -25,50 +25,6 @@ namespace ClashUwpUI.Pages
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;
 
-        /// <summary>由 MainPage 的二级导航调用：切换右侧显示的分类与标题。</summary>
-        public void SelectCategory(string key)
-        {
-            if (string.IsNullOrEmpty(key)) key = "kernel";
-            if (KernelPanel == null || NetworkPanel == null || NodeCheckPanel == null ||
-                QuickToolsPanel == null || KernelControlPanel == null || EmptyPanel == null ||
-                SettingsCategoryTitle == null || SettingsContentScroll == null)
-            {
-                return;
-            }
-
-            EmptyPanel.Visibility = Visibility.Collapsed;
-            KernelPanel.Visibility = key == "kernel" ? Visibility.Visible : Visibility.Collapsed;
-            NetworkPanel.Visibility = key == "network" ? Visibility.Visible : Visibility.Collapsed;
-            NodeCheckPanel.Visibility = key == "nodecheck" ? Visibility.Visible : Visibility.Collapsed;
-            QuickToolsPanel.Visibility = key == "quicktools" ? Visibility.Visible : Visibility.Collapsed;
-            KernelControlPanel.Visibility = key == "kernelcontrol" ? Visibility.Visible : Visibility.Collapsed;
-
-            string title;
-            if (key == "network") title = "网络与代理";
-            else if (key == "nodecheck") title = "定时节点巡检";
-            else if (key == "quicktools") title = "快捷工具";
-            else if (key == "kernelcontrol") title = "内核控制";
-            else title = "内核与端口";
-            SettingsCategoryTitle.Text = title;
-
-            try { SettingsContentScroll.ChangeView(null, 0, null, true); }
-            catch { }
-        }
-
-        /// <summary>二级导航搜索无匹配项时显示提示。</summary>
-        public void ShowNoMatch()
-        {
-            if (KernelPanel == null || EmptyPanel == null) return;
-            KernelPanel.Visibility = Visibility.Collapsed;
-            NetworkPanel.Visibility = Visibility.Collapsed;
-            NodeCheckPanel.Visibility = Visibility.Collapsed;
-            QuickToolsPanel.Visibility = Visibility.Collapsed;
-            KernelControlPanel.Visibility = Visibility.Collapsed;
-            EmptyPanel.Visibility = Visibility.Visible;
-            SettingsCategoryTitle.Text = "设置";
-            try { SettingsContentScroll.ChangeView(null, 0, null, true); }
-            catch { }
-        }
 
         protected override void OnNavigatedTo(NavigationEventArgs e)
         {
@@ -227,5 +183,7 @@ namespace ClashUwpUI.Pages
         {
             ViewModel.HideQuickTools();
         }
+
+
     }
 }

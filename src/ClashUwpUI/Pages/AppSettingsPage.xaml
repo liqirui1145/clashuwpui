@@ -7,9 +7,11 @@
     Background="Transparent">
 
     <!--
-        设置内容页（只负责右侧内容面板）。左侧二级导航由 MainPage 的一级导航栏原位替换显示：
-        “← 设置 + 查找设置 + 设置大类列表”；点击返回箭头恢复一级导航并把右侧面板清空（保留主题底色/壁纸）。
-        外观在主导航“外观”独立页面。硬规矩：统一 UWP 视觉风格；除 RadioButton/ToggleSwitch 原生圆形外，框体 90° 直角。
+        “应用设置”页：真实 Mihomo 与后台宿主设置，MDL2 标准设置页排版。
+        混合端口、日志级别、延迟测试地址、局域网、IPv6、统一延迟、系统代理绕过列表。
+        规范：UWP 控件模式 — https://learn.microsoft.com/en-us/windows/uwp/design/controls-and-patterns/
+              Typography — https://learn.microsoft.com/en-us/windows/apps/design/typography/
+              Layout / AdaptiveTrigger — https://learn.microsoft.com/en-us/windows/apps/design/layout/
     -->
     <Grid x:Name="PageRoot" Background="Transparent">
         <VisualStateManager.VisualStateGroups>
@@ -40,32 +42,31 @@
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
+
         <Grid x:Name="PageHost" Padding="16,16,16,16">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
-            <TextBlock
-                x:Name="SettingsCategoryTitle"
-                Grid.Row="0"
-                Text="内核与端口"
-                Style="{StaticResource ClashTitleTextStyle}"
-                Margin="0,0,0,12"/>
             <ScrollViewer
-                x:Name="SettingsContentScroll"
-                Grid.Row="1"
                 HorizontalScrollBarVisibility="Disabled"
                 VerticalScrollBarVisibility="Auto"
                 HorizontalContentAlignment="Stretch"
                 VerticalContentAlignment="Top"
                 ZoomMode="Disabled">
-                <Grid MaxWidth="800" HorizontalAlignment="Stretch">
-                    <StackPanel x:Name="EmptyPanel" Spacing="8" Visibility="Collapsed">
-                        <TextBlock Text="没有找到匹配的设置，请换个关键词试试。" Style="{StaticResource ClashBodyTextStyle}" TextWrapping="Wrap"/>
+                <StackPanel x:Name="SettingsPanel" MaxWidth="800" HorizontalAlignment="Stretch" Spacing="0">
+
+                    <StackPanel Spacing="4" Margin="0,0,0,12">
+                        <TextBlock Text="应用设置" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
+                        <TextBlock
+                            Text="这些设置会真实下发到 Win32 后台宿主与 Mihomo 内核；外观设置在左侧导航“外观”单独页面；修改后点击“应用并重启内核”生效。"
+                            Style="{StaticResource ClashCaptionTextStyle}"/>
                     </StackPanel>
-                    <StackPanel x:Name="KernelPanel" Spacing="0">
-<!-- 分区 1：内核与端口 -->
-<controls:SettingRow
+
+                    <!-- 分区 1：内核与端口 -->
+                    <TextBlock
+                        Text="内核与端口"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,8,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
                         Title="混合代理端口"
                         Description="Mihomo 混合 HTTP / SOCKS 入站端口（1024–65535）；若端口被占用，后台会自动改用空闲端口并在概览中显示。"
                         Glyph="&#xE713;">
@@ -113,13 +114,12 @@
                                 AutomationProperties.Name="延迟测试地址"/>
                         </controls:SettingRow.SettingContent>
                     </controls:SettingRow>
-                    </StackPanel>
-                    <StackPanel x:Name="NetworkPanel" Spacing="0" Visibility="Collapsed">
-<!-- 分区 2：网络行为 -->
+
+                    <!-- 分区 2：网络行为 -->
                     <TextBlock
                         Text="网络行为"
                         Style="{StaticResource ClashSubtitleTextStyle}"
-                        Margin="0,0,0,4"
+                        Margin="0,24,0,4"
                         AutomationProperties.HeadingLevel="Level2"/>
 
                     <controls:SettingRow
@@ -232,10 +232,15 @@
                                 AutomationProperties.Name="系统代理绕过列表"/>
                         </controls:SettingRow.SettingContent>
                     </controls:SettingRow>
-                    </StackPanel>
-                    <StackPanel x:Name="NodeCheckPanel" Spacing="0" Visibility="Collapsed">
-<!-- 分区 3.5：定时节点巡检 -->
-<controls:SettingRow
+
+                    <!-- 分区 3.5：定时节点巡检 -->
+                    <TextBlock
+                        Text="定时节点巡检"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,4"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <controls:SettingRow
                         Title="定时巡检全部节点"
                         Description="按设定间隔自动测试当前策略组里的全部节点；如果当前节点超时或无法访问，会通过 Windows 系统通知提醒，并推荐延迟最低的可用节点。修改后请点“保存巡检设置”，无需重启内核。"
                         Glyph="&#xE916;">
@@ -318,11 +323,16 @@
                         Style="{StaticResource ClashCaptionTextStyle}"
                         Margin="0,8,0,0"
                         TextWrapping="Wrap"/>
-                    </StackPanel>
-                    <StackPanel x:Name="QuickToolsPanel" Spacing="0" Visibility="Collapsed">
-<!-- 分区 3.1：快捷工具（可在行内点击“删除此框”隐藏，持久化在 settings.json 的 QuickToolsHidden） -->
+
+                    <!-- 分区 3.1：快捷工具（可在行内点击“删除此框”隐藏，持久化在 settings.json 的 QuickToolsHidden） -->
                     <StackPanel Visibility="{x:Bind ViewModel.QuickToolsVisibility, Mode=OneWay}">
-<controls:SettingRow
+                        <TextBlock
+                            Text="快捷工具"
+                            Style="{StaticResource ClashSubtitleTextStyle}"
+                            Margin="0,24,0,4"
+                            AutomationProperties.HeadingLevel="Level2"/>
+
+                        <controls:SettingRow
                             Title="Steam++（Watt Toolkit）"
                             Description="快捷启动本机已安装的 Steam++ / Watt Toolkit（支持商店版与桌面版）；未检测到安装时自动打开官网 steampp.net 下载页。"
                             Glyph="&#xE768;">
@@ -354,10 +364,15 @@
                             </controls:SettingRow.SettingContent>
                         </controls:SettingRow>
                     </StackPanel>
-                    </StackPanel>
-                    <StackPanel x:Name="KernelControlPanel" Spacing="0" Visibility="Collapsed">
-<!-- 分区 4：内核控制与只读信息 -->
-<Border
+
+                    <!-- 分区 4：内核控制与只读信息 -->
+                    <TextBlock
+                        Text="内核控制"
+                        Style="{StaticResource ClashSubtitleTextStyle}"
+                        Margin="0,24,0,12"
+                        AutomationProperties.HeadingLevel="Level2"/>
+
+                    <Border
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
@@ -407,8 +422,7 @@
                         Text="修改端口或网络行为会重启 Mihomo；系统代理开启时，后台会自动把系统代理刷新到新的混合端口。TUN 开启后由虚拟网卡接管整机流量，可与系统代理同时开启；关闭 TUN 后恢复为系统代理（如已开启）或直连由各应用自行设置代理。"
                         Style="{StaticResource ClashCaptionTextStyle}"
                         Margin="0,16,0,16"/>
-                    </StackPanel>
-                </Grid>
+                </StackPanel>
             </ScrollViewer>
         </Grid>
     </Grid>
