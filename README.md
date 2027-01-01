@@ -227,3 +227,12 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 - Clash Verge Rev（功能参考）：<https://github.com/Clash-Verge-rev/clash-verge-rev>
 - Wintun：<https://www.wintun.net/>
 - GNU GPL v3：<https://www.gnu.org/licenses/gpl-3.0.html>
+
+## 十一、UI 美化硬性规矩（用户设定，永久有效）
+
+对 ClashUwpUI 做任何自定义美化（背景图、主题、强调色、节点卡片、每节点标注、透明/材质等）时，以下两条是硬性前提，违反任意一条就整个不做：
+
+1. **必须统一成 UWP 视觉风格**：只用标准 UWP 控件（NavigationView / Button / ToggleSwitch / TextBox / ComboBox / ContentDialog / Flyout / ScrollViewer 等）、系统主题资源、Segoe UI 字体与字号层级、UWP 间距与动效；适配跟随系统、浅色、深色、高对比度和减弱动画；不做成杂烩皮肤。
+2. **任何元素、任何框一律 90° 直角**：`CornerRadius = 0`，没有圆角、没有胶囊形、没有半圆——按钮、输入框、下拉框、卡片、弹窗、菜单/Flyout、开关轨道与滑块、滚动条、标签、徽章、遮罩层等全部一样。做不到就不做，不用折中版交付。
+
+具体执行细节见仓库根目录的 `AGENTS.md`。
