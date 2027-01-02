@@ -132,6 +132,10 @@ namespace ClashUwpUI
                 !appearance.IsHighContrast &&
                 (appearance.BackgroundScopeIndex == 1 || isHome);
 
+            // 壁纸正在当前页面显示时：卡片背景半透明 + 米色遮罩（参考规则页卡片的叠层质感）；
+            // 未显示壁纸 / 高对比度时恢复主题原色。
+            appearance.SetCardSurfaceTransparency(show);
+
             // 一级导航栏（与二级导航概念已取消）在“导航栏跟随壁纸”开启且壁纸显示时透明，沿用同一张壁纸与遮罩设置。
             ((App)Application.Current).AcrylicMaterials.SetBackgroundActive(show && appearance.NavBarFollowsBackground);
 

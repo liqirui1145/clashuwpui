@@ -36,6 +36,8 @@ namespace ClashUwpUI.Services
         private const string BackgroundFilePrefix = "background";
         private const string BackgroundThumbName = "background-thumb.png";
         private const double MaxBackgroundDimension = 1920.0;
+        // 壁纸显示时叠在卡片底色上的暖米色；实际颜色 = 主题卡片底色与它按「卡片米色遮罩」百分比混合。
+        private static readonly Color CardBeigeColor = Color.FromArgb(0xFF, 0xEA, 0xDA, 0xBE);
 
         // 0 = 跟随系统，1..7 = 预设色（蓝、青、绿、紫、橙、红、灰）。
         private static readonly Color[] AccentPresets =
@@ -59,6 +61,8 @@ namespace ClashUwpUI.Services
         private ImageSource _backgroundImageSource;
         private string _backgroundStatusText = "未设置背景图";
         private bool _highContrastHooked;
+        private readonly List<CardBrushEntry> _cardBrushes = new List<CardBrushEntry>();
+        private bool _cardBrushesScanned;
 
         internal AppearanceService(AccentColorService accent)
         {
@@ -170,6 +174,42 @@ namespace ClashUwpUI.Services
         public string BackgroundOpacityText => ((int)Math.Round(_data.BackgroundOpacityPercent)).ToString(CultureInfo.InvariantCulture) + "%";
 
         public string MaskOpacityText => ((int)Math.Round(_data.MaskOpacityPercent)).ToString(CultureInfo.InvariantCulture) + "%";
+
+        /// <summary>壁纸显示时卡片的整体不透明度（0–100）：越小越透出壁纸；100% 为不透明。仅 wallpaper 显示时生效。</summary>
+        public double CardOpacityPercent
+        {
+            get => _data.CardOpacityPercent;
+            set
+            {
+                value = ClampPercent(value);
+                if (Math.Abs(_data.CardOpacityPercent - value) < 0.01) return;
+                _data.CardOpacityPercent = value;
+                Persist();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CardOpacityText));
+                RaiseChanged();
+            }
+        }
+
+        /// <summary>卡片表面叠的米色半透明遮罩强度（0–100）：0% 为原主题卡片底色，100% 为纯米色基调；与卡片不透明度共同决定最终颜色。</summary>
+        public double CardBeigePercent
+        {
+            get => _data.CardBeigePercent;
+            set
+            {
+                value = ClampPercent(value);
+                if (Math.Abs(_data.CardBeigePercent - value) < 0.01) return;
+                _data.CardBeigePercent = value;
+                Persist();
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(CardBeigeText));
+                RaiseChanged();
+            }
+        }
+
+        public string CardOpacityText => ((int)Math.Round(_data.CardOpacityPercent)).ToString(CultureInfo.InvariantCulture) + "%";
+
+        public string CardBeigeText => ((int)Math.Round(_data.CardBeigePercent)).ToString(CultureInfo.InvariantCulture) + "%";
 
         /// <summary>背景图显示时，一级/二级导航栏是否一起透出壁纸并沿用其显示设置（用户可关闭，关闭后保持原生 Acrylic/主题背景）。</summary>
         public bool NavBarFollowsBackground
@@ -503,6 +543,107 @@ namespace ClashUwpUI.Services
 
         // ------------------------- 节点卡片显示 -------------------------
 
+        /// <summary>
+        /// 当前页面是否正在显示背景图（show=true 且非高对比度）：
+        /// 把卡片画刷改成「主题底色 + 米色遮罩」混合后的半透明色，参考规则页卡片那种叠层质感；
+        /// 不显示背景图时恢复 Materials.xaml 里的原始不透明颜色。只改卡片的 SolidColorBrush 实例，不改任何布局/圆角。
+        /// </summary>
+        public void SetCardSurfaceTransparency(bool show)
+        {
+            try
+            {
+                EnsureCardBrushes();
+                if (_cardBrushes.Count == 0) return;
+                bool active = show && !IsHighContrast;
+                double opacity = ClampPercent(_data.CardOpacityPercent) / 100.0;
+                double beige = ClampPercent(_data.CardBeigePercent) / 100.0;
+                foreach (CardBrushEntry entry in _cardBrushes)
+                {
+                    Color baseColor = entry.BaseColor;
+                    if (!active)
+                    {
+                        entry.Brush.Color = baseColor;
+                        continue;
+                    }
+                    byte r = (byte)Math.Round(baseColor.R + (CardBeigeColor.R - baseColor.R) * beige);
+                    byte g = (byte)Math.Round(baseColor.G + (CardBeigeColor.G - baseColor.G) * beige);
+                    byte b = (byte)Math.Round(baseColor.B + (CardBeigeColor.B - baseColor.B) * beige);
+                    byte a = (byte)Math.Round(255.0 * opacity);
+                    entry.Brush.Color = Color.FromArgb(a, r, g, b);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void EnsureCardBrushes()
+        {
+            if (_cardBrushesScanned) return;
+            _cardBrushesScanned = true;
+            try
+            {
+                if (Application.Current != null)
+                {
+                    ScanCardBrushes(Application.Current.Resources);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void ScanCardBrushes(ResourceDictionary dict)
+        {
+            if (dict == null) return;
+            try
+            {
+                // 只处理 Default（深色）与 Light 主题字典；HighContrast 保持系统纯色，绝不做半透明。
+                foreach (string themeKey in new string[] { "Default", "Light" })
+                {
+                    if (!dict.ThemeDictionaries.ContainsKey(themeKey)) continue;
+                    var themeDict = dict.ThemeDictionaries[themeKey] as ResourceDictionary;
+                    if (themeDict == null) continue;
+                    foreach (string brushKey in new string[] { "ClashCardBackgroundBrush", "ClashCardBackgroundSecondaryBrush" })
+                    {
+                        if (!themeDict.ContainsKey(brushKey)) continue;
+                        var brush = themeDict[brushKey] as SolidColorBrush;
+                        if (brush != null) AddCardBrush(brush);
+                    }
+                }
+            }
+            catch
+            {
+            }
+            try
+            {
+                foreach (ResourceDictionary merged in dict.MergedDictionaries)
+                {
+                    ScanCardBrushes(merged);
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private void AddCardBrush(SolidColorBrush brush)
+        {
+            foreach (CardBrushEntry entry in _cardBrushes)
+            {
+                if (ReferenceEquals(entry.Brush, brush)) return;
+            }
+            _cardBrushes.Add(new CardBrushEntry { Brush = brush, BaseColor = brush.Color });
+        }
+
+        private sealed class CardBrushEntry
+        {
+            public SolidColorBrush Brush;
+            public Color BaseColor;
+        }
+
+        // ------------------------- 节点卡片显示（续） -------------------------
+
         private void SyncNodeDisplayDefaults()
         {
             ProxyNodeViewModel.DefaultShowProtocolTag = _data.ShowProtocolTag;
@@ -548,6 +689,8 @@ namespace ClashUwpUI.Services
                 _data.BackgroundFitIndex = ClampInt(GetInt(obj, "BackgroundFit", 0), 0, 1);
                 _data.BackgroundOpacityPercent = ClampPercent(GetDouble(obj, "BackgroundOpacity", 35));
                 _data.MaskOpacityPercent = ClampPercent(GetDouble(obj, "MaskOpacity", 45));
+                _data.CardOpacityPercent = ClampPercent(GetDouble(obj, "CardOpacity", 80));
+                _data.CardBeigePercent = ClampPercent(GetDouble(obj, "CardBeige", 35));
                 _data.NavBarFollowsBackground = GetBool(obj, "NavBarFollowsBackground", true);
                 _data.CardDensityIndex = ClampInt(GetInt(obj, "CardDensity", 0), 0, 1);
                 _data.ShowProtocolTag = GetBool(obj, "ShowProtocolTag", true);
@@ -571,6 +714,8 @@ namespace ClashUwpUI.Services
                 obj.Add("BackgroundFit", JsonValue.CreateNumberValue(_data.BackgroundFitIndex));
                 obj.Add("BackgroundOpacity", JsonValue.CreateNumberValue(_data.BackgroundOpacityPercent));
                 obj.Add("MaskOpacity", JsonValue.CreateNumberValue(_data.MaskOpacityPercent));
+                obj.Add("CardOpacity", JsonValue.CreateNumberValue(_data.CardOpacityPercent));
+                obj.Add("CardBeige", JsonValue.CreateNumberValue(_data.CardBeigePercent));
                 obj.Add("NavBarFollowsBackground", JsonValue.CreateBooleanValue(_data.NavBarFollowsBackground));
                 obj.Add("CardDensity", JsonValue.CreateNumberValue(_data.CardDensityIndex));
                 obj.Add("ShowProtocolTag", JsonValue.CreateBooleanValue(_data.ShowProtocolTag));
@@ -656,6 +801,8 @@ namespace ClashUwpUI.Services
             public int BackgroundFitIndex;
             public double BackgroundOpacityPercent = 35;
             public double MaskOpacityPercent = 45;
+            public double CardOpacityPercent = 80;
+            public double CardBeigePercent = 35;
             public bool NavBarFollowsBackground = true;
             public int CardDensityIndex;
             public bool ShowProtocolTag = true;

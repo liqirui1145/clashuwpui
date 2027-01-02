@@ -21,7 +21,8 @@
 - **定时节点巡检（1.10 起）**：设置页里能打开“定时巡检全部节点”，自己定间隔（1–1440 分钟）、测试网址、以及“稍后提醒”默认时长（默认 30 分钟）；默认每 10 分钟测一次 gstatic。到点后台会把当前策略组里的全部节点测一遍；如果当前节点超时或打不开，会发一条 **Windows 系统 Toast 通知**（进操作中心），写着当前节点不可用和延迟最低的可用节点，下面两个按钮：左边“稍后提醒”（点了直接按设置里的默认时长静默，不再弹窗，到期后仍不可用会再次提醒）、右边“立即切换”（点了真的把节点切到推荐的那个）。点通知正文会打开主界面。同一个故障节点在恢复/换节点前只提醒一次。
 - **外观美化（1.11 起）**：设置页新增“外观”分区：主题（跟随系统 / 浅色 / 深色）、强调色（跟随系统或 7 种预设色）、背景图（本地 jpg/jpeg/png/bmp，自动生成降采样缩略图；仅首页 / 全应用、铺满 / 适应、图片不透明度、遮罩强度、清除背景图）、节点卡片密度（标准 / 紧凑）、显示节点协议标签、显示当前节点标记。全部立即生效并保存到 `LocalState\appearance.json`，不重启内核；硬规矩是统一 UWP 视觉风格，除单选圆点、开关拉杆按用户要求保留系统原生圆形/胶囊外，其余元素和框体一律 90° 直角。
 - **独立外观导航（1.12.4 起）**：设置页回退为 v1.11.7 的单页滚动布局（不再做二级导航切换）；“外观”保留为一级导航的独立页面（主题、强调色、背景图、导航栏跟随壁纸、节点卡片密度、节点标记开关）。
-- **离线安装器（1.12.5 起）**：发行一个单文件 `ClashUwpUI_1.12.5.0_x64_Setup.exe`。界面全部用 Win32 原生控件（STATIC / BUTTON / EDIT / 进度条），内嵌开发证书、appxbundle 与 x64 依赖，不联网。证书未受信任时只对“导入证书”这一步弹一次 UAC，装包仍以当前登录用户执行（装出来还是原来的 UWP Appx）；证书已信任时直接静默跳过 UAC。支持全新安装与保留数据的原位更新，完成后可自动启动，日志写 `%TEMP%\ClashUwpUI-Setup.log`。
+- **离线安装器（1.12.5 起）**：发行一个单文件 `ClashUwpUI_1.12.6.0_x64_Setup.exe`。界面全部用 Win32 原生控件（STATIC / BUTTON / EDIT / 进度条），内嵌开发证书、appxbundle 与 x64 依赖，不联网。证书未受信任时只对“导入证书”这一步弹一次 UAC，装包仍以当前登录用户执行（装出来还是原来的 UWP Appx）；证书已信任时直接静默跳过 UAC。支持全新安装与保留数据的原位更新，完成后可自动启动，日志写 `%TEMP%\ClashUwpUI-Setup.log`。
+- **卡片半透明 + 米色遮罩（1.12.6 起）**：显示背景图时，首页和各页的卡片 / 信息框背景变为半透明，并在主题底色上叠一层米色遮罩（参考“规则”页卡片的叠层质感），壁纸会透出来。外观页新增两个滑块：「卡片不透明度」（0–100%，默认 80%）与「卡片米色遮罩」（0–100%，默认 35%）。只在壁纸当前页面显示且非高对比度时生效，其余情况恢复原主题纯色；90° 直角、图标块、分隔线等卡片元素全部保留。
 - **TUN 模式**：由 mihomo 建一张虚拟网卡，接管整台机器的 TCP / UDP 流量，不依赖系统代理。支持 gVisor / system / mixed 三种协议栈。1.8.2 版本把这部分控制逻辑重写了一遍，会自动清理残留的“幽灵网卡”、自动自愈，界面上也会清楚显示“正在启动 / 已启用 / 启动失败原因 / 已关闭”。数据转发仍然用 mihomo 自己的用户态网络栈，我们没有自己重写 TCP/IP。细节写在 [docs/tun-fix-journal-1.8.2.md](docs/tun-fix-journal-1.8.2.md)。
 - **托盘常驻**：关掉主窗口不是退出，后台和内核还在跑，系统托盘保留一个图标。点图标打开主界面，右键可以切系统代理、切 TUN、退出。
 - **低内存 + 直角外观**：界面是 90° 直角风格；关掉主窗口后，后台 + mihomo 实测加起来大约只占 **37.6 MB** 内存。
@@ -37,8 +38,8 @@
 
 | 路径 | 是啥 |
 | --- | --- |
-| `dist/ClashUwpUI_1.12.5.0_x64_Setup.exe` | **单文件离线安装器**（1.12.5 起）：Win32 原生控件界面，内嵌证书、appxbundle、x64 依赖；双击即装/升级，需要时只对证书导入弹一次 UAC |
-| `dist/ClashUwpUI_1.12.5.0_x64.appxbundle` | 已经签好名的 UWP 安装包（里面带 UWP 界面、裁剪后的后台 exe、mihomo、wintun、geodata） |
+| `dist/ClashUwpUI_1.12.6.0_x64_Setup.exe` | **单文件离线安装器**（1.12.5 起）：Win32 原生控件界面，内嵌证书、appxbundle、x64 依赖；双击即装/升级，需要时只对证书导入弹一次 UAC |
+| `dist/ClashUwpUI_1.12.6.0_x64.appxbundle` | 已经签好名的 UWP 安装包（里面带 UWP 界面、裁剪后的后台 exe、mihomo、wintun、geodata） |
 | `dist/Dependencies/x64/` | 运行时依赖（.NET Native、VCLibs 等） |
 | `dist/ClashUwpUI-Dev.cer` | 本地开发用的签名证书（公钥） |
 | `installer/` | 离线安装器源码（`Program.cs` 直接 P/Invoke Win32 API 建控件、`app.manifest`、`build.ps1`） |
@@ -56,7 +57,7 @@
 
 ### 方式一：双击安装器（推荐，1.12.5 起）
 
-下载发行页的 `ClashUwpUI_1.12.5.0_x64_Setup.exe`，双击 → 点“开始安装”。
+下载发行页的 `ClashUwpUI_1.12.6.0_x64_Setup.exe`，双击 → 点“开始安装”。
 
 - 首次在某台电脑安装且证书未受信任：只对“导入开发证书”这一步弹一次 UAC（管理员授权）；装包仍以当前登录用户执行，装出来还是原来的 UWP Appx。
 - 证书已受信任时：不再弹 UAC，直接安装/原位更新（保留订阅、外观等数据）并启动。
@@ -70,7 +71,7 @@
 
 ### 方式二：PowerShell 脚本
 
-把 `ClashUwpUI_1.12.5.0_x64_install.zip` 解压后，用管理员 PowerShell 运行：
+把 `ClashUwpUI_1.12.6.0_x64_install.zip` 解压后，用管理员 PowerShell 运行：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
@@ -88,7 +89,7 @@ powershell -ExecutionPolicy Bypass -File D:\ClashUwpUI\dist\Install.ps1
 ### 自己构建安装器
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File D:\ClashUwpUI\installer\build.ps1 -Version 1.12.5
+powershell -NoProfile -ExecutionPolicy Bypass -File D:\ClashUwpUI\installer\build.ps1 -Version 1.12.6
 ```
 
 需要先在 `dist\` 里有同版本的 `.appxbundle`、`ClashUwpUI-Dev.cer` 和 `Dependencies\x64\` 三个依赖包。脚本用系统自带 `csc.exe` 编译，产出 `dist\ClashUwpUI_<版本>_x64_Setup.exe`，并用开发证书给 EXE 签名。
@@ -200,6 +201,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\ClashUwpUI\installer\buil
 - 同一故障节点连续巡检两次：推荐节点因延迟波动从 HKT 家宽变成 HKT 商宽，但系统通知只发了一次（去重）；节点恢复正常或换节点后去重状态重置。旧版（1.10.1–1.10.3）曾用托盘气泡或自绘窗口，1.10.4 起改为 Windows 系统 Toast。
 - 保存巡检设置不会重启内核（mihomo PID 不变）。开关关闭→保存→再开启→保存，状态和 `settings.json` 都能正确持久化。
 
+### 卡片半透明与米色遮罩（1.12.6）
+
+- 实现：`AppearanceService` 扫描 `Materials.xaml` 的 Default / Light 主题字典，拿到 `ClashCardBackgroundBrush` 与 `ClashCardBackgroundSecondaryBrush` 的 `SolidColorBrush` 实例并记录基础色；仅当“壁纸在当前页面显示且非高对比度”时，把画刷颜色改为：RGB = 主题底色与米色 `#EADABE` 按「卡片米色遮罩」比例混合，A = 255 ×「卡片不透明度」。不显示壁纸 / 高对比度时恢复基础色。只改画刷颜色，不动 XAML 布局、不改圆角；所有使用卡片画刷的页面（首页 9 张卡片、设置、代理、订阅、连接、规则、测试、日志、关于等）一起生效。
+- 外观页新增“卡片不透明度”（Slider 0–100，默认 80%）与“卡片米色遮罩”（Slider 0–100，默认 35%），写入 `appearance.json` 的 `CardOpacity` / `CardBeige`；旧配置没有这两个键时走默认值，原有 Theme / Accent / Background / NavBarFollowsBackground / CardDensity 等设置保持不变。
+- 实测（1.12.6，Windows 10 19045，用户壁纸 + 全应用范围 + 遮罩 45%）：安装后首页卡片变为米色半透明，壁纸云层与沙滩能透过卡片；UIA 把「卡片不透明度」调到 50%、「卡片米色遮罩」调到 75%，`appearance.json` 写入 `"CardOpacity":50,"CardBeige":75`，卡片透出壁纸更明显、文字仍可读；恢复 80% / 35% 后写入 `"CardOpacity":80,"CardBeige":35`，观感更沉稳。
+- 高对比度 / 未显示壁纸的页面（例如仅首页范围内的其它页）自动回退到原主题底色，保持不透明；“导航栏跟随壁纸”仍单独控制左侧导航栏。
+
 ### 离线安装器（1.12.5）
 
 - 单文件 `ClashUwpUI_1.12.5.0_x64_Setup.exe` 实测 47.76 MiB，已用开发证书 `CN=ClashUwpUI Dev` 签名；内嵌 `ClashUwpUI_1.12.5.0_x64.appxbundle`（43,751,235 字节）、`ClashUwpUI-Dev.cer` 和三个 x64 依赖（.NET Native Framework 2.2、Runtime 2.2、VCLibs 14.00），不联网。
@@ -254,6 +262,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File D:\ClashUwpUI\installer\buil
 - 不支持规则编辑、配置文件合并界面、订阅定时更新、节点延迟排序等；改端口 / 网络设置要手动点“应用并重启内核”。
 - 只支持 x64；是开发签名包，没上 Microsoft Store。
 - **离线安装器**：首次运行可能因开发证书尚未被信任而出现 SmartScreen“未知发布者”提示；证书导入按需弹一次 UAC（取消即不继续）。学校 / 公司电脑若禁止侧载 Appx，仍需管理员放开策略。同版本号重装仍会退化为卸载后重装并清空应用数据，升级请递增版本号。
+- **卡片半透明 / 米色遮罩**：只在背景图于当前页面显示时生效，高对比度模式下回退纯色；如果觉得文字对比度不够，请调高「卡片不透明度」或调低「卡片米色遮罩」。
 - mihomo 走其上游 GPL-3.0；Wintun 按 WireGuard LLC 的预编译二进制许可随包分发（`Backend\wintun.LICENSE.txt`）。详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
 ---

@@ -51,7 +51,7 @@
                     <StackPanel Spacing="4" Margin="0,0,0,12">
                         <TextBlock Text="外观" Style="{StaticResource ClashTitleTextStyle}" AutomationProperties.HeadingLevel="Level1"/>
                         <TextBlock
-                            Text="主题、强调色、背景图与节点卡片显示。所有改动立即生效并保存到 LocalState\appearance.json，不需要重启内核；界面保持统一 UWP 视觉风格。"
+                            Text="主题、强调色、背景图、卡片半透明与米色遮罩、节点卡片显示。所有改动立即生效并保存到 LocalState\appearance.json，不需要重启内核；界面保持统一 UWP 视觉风格。"
                             Style="{StaticResource ClashCaptionTextStyle}"/>
                     </StackPanel>
 <controls:SettingRow
@@ -213,6 +213,54 @@
                     </controls:SettingRow>
 
                     <controls:SettingRow
+                        Title="卡片不透明度"
+                        Description="显示背景图时，首页及各页的卡片 / 信息框背景会透出壁纸：数值越小越透，100% 恢复不透明。参考“规则”页卡片的叠层设计；高对比度模式或未显示背景图时保持主题原色。"
+                        Glyph="&#xE7C4;">
+                        <controls:SettingRow.SettingContent>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Slider
+                                    x:Name="CardOpacitySlider"
+                                    Width="200"
+                                    Style="{StaticResource ClashSliderStyle}"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    StepFrequency="5"
+                                    Value="{x:Bind Appearance.CardOpacityPercent, Mode=TwoWay}"
+                                    AutomationProperties.Name="卡片不透明度"/>
+                                <TextBlock
+                                    Text="{x:Bind Appearance.CardOpacityText, Mode=OneWay}"
+                                    Style="{StaticResource ClashBodyTextStyle}"
+                                    Width="44"
+                                    VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
+                        Title="卡片米色遮罩"
+                        Description="在卡片背景上叠一层米色（暖色）半透明遮罩，参考“规则”页卡片的叠层质感；数值越大米色越明显，0% 关闭米色。仅当背景图显示且卡片半透明时生效。"
+                        Glyph="&#xE790;">
+                        <controls:SettingRow.SettingContent>
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Slider
+                                    x:Name="CardBeigeSlider"
+                                    Width="200"
+                                    Style="{StaticResource ClashSliderStyle}"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    StepFrequency="5"
+                                    Value="{x:Bind Appearance.CardBeigePercent, Mode=TwoWay}"
+                                    AutomationProperties.Name="卡片米色遮罩"/>
+                                <TextBlock
+                                    Text="{x:Bind Appearance.CardBeigeText, Mode=OneWay}"
+                                    Style="{StaticResource ClashBodyTextStyle}"
+                                    Width="44"
+                                    VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </controls:SettingRow.SettingContent>
+                    </controls:SettingRow>
+
+                    <controls:SettingRow
                         Title="导航栏跟随壁纸"
                         Description="开启后，左侧导航栏（一级与二级）也会透出背景图，并沿用背景图的范围、铺满/适应、不透明度和遮罩设置；关闭后导航栏保持原有 Acrylic/主题背景。没有设置背景图时此开关不产生影响。"
                         Glyph="&#xE790;">
@@ -272,7 +320,7 @@
                     </controls:SettingRow>
 
                     <TextBlock
-                        Text="外观设置立即生效并保存到 LocalState\appearance.json，不需要重启内核。所有自定义项只调整 UWP 主题参数，界面保持统一 UWP 视觉风格和 90° 直角。"
+                        Text="外观设置立即生效并保存到 LocalState\appearance.json，不需要重启内核。卡片半透明与米色遮罩只在显示背景图时生效（高对比度模式下回退为纯色）；所有自定义项只调整 UWP 主题参数，界面保持统一 UWP 视觉风格和 90° 直角。"
                         Style="{StaticResource ClashCaptionTextStyle}"
                         Margin="0,8,0,8"
                         TextWrapping="Wrap"/>
