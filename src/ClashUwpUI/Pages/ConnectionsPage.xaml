@@ -61,7 +61,7 @@
                 Padding="16"
                 CornerRadius="0"
                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                BorderBrush="{ThemeResource ClashDividerBrush}"
+                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                 BorderThickness="1">
                 <Grid ColumnSpacing="12">
                     <Grid.ColumnDefinitions>

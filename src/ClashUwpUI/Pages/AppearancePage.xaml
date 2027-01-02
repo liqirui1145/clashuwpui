@@ -214,7 +214,7 @@
 
                     <controls:SettingRow
                         Title="卡片不透明度"
-                        Description="显示背景图时，首页及各页的卡片 / 信息框背景会透出壁纸：数值越小越透，100% 恢复不透明。参考“规则”页卡片的叠层设计；高对比度模式或未显示背景图时保持主题原色。"
+                        Description="显示背景图时，卡片采用与“规则”页卡片同款的浅色半透明叠层 + 1px 亮边框：100% 时与规则页卡片一致，数值越小越透，0% 完全透明。未显示背景图或高对比度时回到原主题底色。"
                         Glyph="&#xE7C4;">
                         <controls:SettingRow.SettingContent>
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -238,7 +238,7 @@
 
                     <controls:SettingRow
                         Title="卡片米色遮罩"
-                        Description="在卡片背景上叠一层米色（暖色）半透明遮罩，参考“规则”页卡片的叠层质感；数值越大米色越明显，0% 关闭米色。仅当背景图显示且卡片半透明时生效。"
+                        Description="在与“规则”页同款的浅色半透明叠层里混入米色（暖色）：0% 与规则页卡片完全一致，数值越大米色越明显。仅当背景图显示时生效。"
                         Glyph="&#xE790;">
                         <controls:SettingRow.SettingContent>
                             <StackPanel Orientation="Horizontal" Spacing="8">

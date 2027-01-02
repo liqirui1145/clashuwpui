@@ -21,7 +21,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1"
                         AutomationProperties.Name="应用信息">
                         <StackPanel Spacing="10">
@@ -82,7 +82,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1"
                         AutomationProperties.Name="项目与反馈">
                         <StackPanel Spacing="10">
@@ -128,7 +128,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1"
                         AutomationProperties.Name="数据来源与声明">
                         <StackPanel Spacing="10">

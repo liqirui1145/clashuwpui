@@ -62,7 +62,7 @@
                 Padding="16"
                 CornerRadius="0"
                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                BorderBrush="{ThemeResource ClashDividerBrush}"
+                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                 BorderThickness="1">
                 <StackPanel Spacing="8">
                     <TextBlock Text="添加订阅" Style="{StaticResource ClashBodyStrongTextStyle}"/>

@@ -153,7 +153,7 @@
                             Padding="16"
                             CornerRadius="0"
                             Background="{ThemeResource ClashCardBackgroundBrush}"
-                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderBrush="{ThemeResource ClashCardBorderBrush}"
                             BorderThickness="1"
                             AutomationProperties.Name="当前配置">
                             <StackPanel Spacing="12">
@@ -212,7 +212,7 @@
                             Padding="16,12,16,12"
                             CornerRadius="0"
                             Background="{ThemeResource ClashCardBackgroundBrush}"
-                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderBrush="{ThemeResource ClashCardBorderBrush}"
                             BorderThickness="1"
                             AutomationProperties.Name="代理模式">
                             <StackPanel Spacing="8">
@@ -267,7 +267,7 @@
                             Padding="16,12,16,12"
                             CornerRadius="0"
                             Background="{ThemeResource ClashCardBackgroundBrush}"
-                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderBrush="{ThemeResource ClashCardBorderBrush}"
                             BorderThickness="1"
                             AutomationProperties.Name="网络设置">
                             <StackPanel Spacing="4">
@@ -324,7 +324,7 @@
                             Padding="16,12,16,12"
                             CornerRadius="0"
                             Background="{ThemeResource ClashCardBackgroundBrush}"
-                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderBrush="{ThemeResource ClashCardBorderBrush}"
                             BorderThickness="1"
                             AutomationProperties.Name="运行状态">
                             <StackPanel Spacing="8">
@@ -358,7 +358,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1"
                         AutomationProperties.Name="IP 纯净度检测">
                         <StackPanel Spacing="10">
@@ -466,7 +466,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1"
                         AutomationProperties.Name="流量统计">
                         <StackPanel Spacing="12">
@@ -565,7 +565,7 @@
                             Padding="16"
                             CornerRadius="0"
                             Background="{ThemeResource ClashCardBackgroundBrush}"
-                            BorderBrush="{ThemeResource ClashDividerBrush}"
+                            BorderBrush="{ThemeResource ClashCardBorderBrush}"
                             BorderThickness="1"
                             AutomationProperties.Name="IP 信息">
                             <StackPanel Spacing="10">
@@ -689,7 +689,7 @@
                                 Padding="16"
                                 CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                                 BorderThickness="1"
                                 AutomationProperties.Name="Clash 信息">
                                 <StackPanel Spacing="10">
@@ -737,7 +737,7 @@
                                 Padding="16"
                                 CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                                 BorderThickness="1"
                                 AutomationProperties.Name="系统信息">
                                 <StackPanel Spacing="10">

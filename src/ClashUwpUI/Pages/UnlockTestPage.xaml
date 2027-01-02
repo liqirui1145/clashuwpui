@@ -118,7 +118,7 @@
                     <GridView.ItemTemplate>
                         <DataTemplate x:DataType="vm:UnlockItemViewModel">
                             <Grid HorizontalAlignment="Stretch" VerticalAlignment="Stretch" AutomationProperties.Name="{x:Bind AccessibilityText, Mode=OneWay}">
-                                <Border Background="{ThemeResource ClashCardBackgroundBrush}" BorderBrush="{ThemeResource ClashDividerBrush}" BorderThickness="1"/>
+                                <Border Background="{ThemeResource ClashCardBackgroundBrush}" BorderBrush="{ThemeResource ClashCardBorderBrush}" BorderThickness="1"/>
                                 <Border Width="4" HorizontalAlignment="Left" Background="{x:Bind AccentBrush, Mode=OneWay}"/>
                                 <Grid Padding="16,12,12,10" RowSpacing="8">
                                     <Grid.RowDefinitions>

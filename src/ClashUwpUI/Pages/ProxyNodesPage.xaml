@@ -65,7 +65,7 @@
                 Padding="16,12,16,12"
                 CornerRadius="0"
                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                BorderBrush="{ThemeResource ClashDividerBrush}"
+                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                 BorderThickness="1"
                 AutomationProperties.Name="策略组控制">
                 <StackPanel Spacing="10">
@@ -151,7 +151,7 @@
                                 Padding="{x:Bind CardPadding, Mode=OneWay}"
                                 CornerRadius="0"
                                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                                BorderBrush="{ThemeResource ClashDividerBrush}"
+                                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                                 BorderThickness="1"
                                 VerticalAlignment="Stretch"
                                 HorizontalAlignment="Stretch">

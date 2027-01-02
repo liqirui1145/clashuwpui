@@ -97,7 +97,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1">
                         <RadioButton
                             GroupName="ProxyMode"
@@ -133,7 +133,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1">
                         <RadioButton
                             GroupName="ProxyMode"
@@ -169,7 +169,7 @@
                         Padding="16"
                         CornerRadius="0"
                         Background="{ThemeResource ClashCardBackgroundBrush}"
-                        BorderBrush="{ThemeResource ClashDividerBrush}"
+                        BorderBrush="{ThemeResource ClashCardBorderBrush}"
                         BorderThickness="1">
                         <RadioButton
                             GroupName="ProxyMode"
@@ -207,7 +207,7 @@
                     Padding="16"
                     CornerRadius="0"
                     Background="{ThemeResource ClashCardBackgroundSecondaryBrush}"
-                    BorderBrush="{ThemeResource ClashDividerBrush}"
+                    BorderBrush="{ThemeResource ClashCardBorderBrush}"
                     BorderThickness="1">
                     <StackPanel Spacing="4">
                         <TextBlock Text="{x:Bind ViewModel.ModeSummaryText, Mode=OneWay}" Style="{StaticResource ClashBodyStrongTextStyle}"/>

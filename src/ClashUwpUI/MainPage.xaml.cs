@@ -28,6 +28,7 @@ namespace ClashUwpUI
             InitializeComponent();
             Loaded += OnLoaded;
             ContentFrame.Navigated += OnContentFrameNavigated;
+            RootNav.Loaded += (s, e) => UpdateAppearanceBackground();
         }
 
         public MainViewModel ViewModel { get; } = ((App)Application.Current).ViewModel;

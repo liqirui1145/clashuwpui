@@ -92,7 +92,7 @@
             <Border
                 Grid.Row="2"
                 Background="{ThemeResource ClashCardBackgroundBrush}"
-                BorderBrush="{ThemeResource ClashDividerBrush}"
+                BorderBrush="{ThemeResource ClashCardBorderBrush}"
                 BorderThickness="1"
                 CornerRadius="0"
                 MinHeight="160">

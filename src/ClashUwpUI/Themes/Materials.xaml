@@ -24,6 +24,7 @@
             <SolidColorBrush x:Key="ClashLayerBackgroundBrush" Color="#FF262626"/>
             <SolidColorBrush x:Key="ClashCardBackgroundBrush" Color="#FF2B2B2B"/>
             <SolidColorBrush x:Key="ClashCardBackgroundSecondaryBrush" Color="#FF343434"/>
+            <SolidColorBrush x:Key="ClashCardBorderBrush" Color="#1FFFFFFF"/>
             <SolidColorBrush x:Key="ClashInputBackgroundBrush" Color="#FF2D2D2D"/>
             <SolidColorBrush x:Key="ClashCommandBarBackgroundBrush" Color="Transparent"/>
             <SolidColorBrush x:Key="ClashTextPrimaryBrush" Color="#FFFFFFFF"/>
@@ -80,6 +81,7 @@
             <SolidColorBrush x:Key="ClashLayerBackgroundBrush" Color="#FFF9F9F9"/>
             <SolidColorBrush x:Key="ClashCardBackgroundBrush" Color="#FFFFFFFF"/>
             <SolidColorBrush x:Key="ClashCardBackgroundSecondaryBrush" Color="#FFF7F7F7"/>
+            <SolidColorBrush x:Key="ClashCardBorderBrush" Color="#17000000"/>
             <SolidColorBrush x:Key="ClashInputBackgroundBrush" Color="#FFFFFFFF"/>
             <SolidColorBrush x:Key="ClashCommandBarBackgroundBrush" Color="Transparent"/>
             <SolidColorBrush x:Key="ClashTextPrimaryBrush" Color="#FF000000"/>
@@ -127,6 +129,7 @@
             <SolidColorBrush x:Key="ClashLayerBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="ClashCardBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="ClashCardBackgroundSecondaryBrush" Color="{ThemeResource SystemColorWindowColor}"/>
+            <SolidColorBrush x:Key="ClashCardBorderBrush" Color="{ThemeResource SystemColorGrayTextColor}"/>
             <SolidColorBrush x:Key="ClashInputBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}"/>
             <SolidColorBrush x:Key="ClashCommandBarBackgroundBrush" Color="Transparent"/>
             <SolidColorBrush x:Key="ClashTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}"/>
